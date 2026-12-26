@@ -22,7 +22,7 @@ const Academic = (() => {
     if(!validSchool(p.admissionYear,p.semesters)) throw new Error("입학년도와 이수 학기 수를 확인하세요.");
     if((p.major==="" ? p.track!==null : !m || !Number.isInteger(p.track) || !m.tracks[p.track])
       || !okNumber(p.total,500) || !p.targets || typeof p.targets!=="object" || Array.isArray(p.targets)
-      || !Object.entries(p.targets).every(([k,v])=>k==="degree" || (k==="audit" && Graduation.validChecks(v)) || (areas.has(k)&&okNumber(v,500)))
+      || !Object.entries(p.targets).every(([k,v])=>k==="degree" || (k==="audit" && Graduation.validChecks(v)) || (k==="timetable" && Timetable.valid(v)) || (areas.has(k)&&okNumber(v,500)))
       || !Planner.validDegree(p)
       || !Number.isInteger(p.version) || p.version<1
       || !Array.isArray(p.courses) || p.courses.length>500)

@@ -1,0 +1,311 @@
+// 개설시간표(offerings.js)의 시간 계산, 겹침 확인, 추천 시간표. 화면은 timetable-view.js가 맡는다.
+const Timetable = (() => {
+  const DAYS="월화수목금토";
+  // 2026-2 학사운영안내의 교시. 수요일은 1~3교시가 30분 빠르다. 토요일은 자료가 없어 평일과 같게 본다.
+  const starts=[540,630,720,810,900,990,1080,1170,1260,1350], LENGTH=75;
+  const startOf=(day,period)=>starts[period-1]-(day==="수" && period<=3?30:0);
+  // 같은 요일의 연속 교시는 한 블록으로 합친다.
+  function blocks(slots){
+    const list=[...slots.matchAll(/([월화수목금토])(\d{1,2})/g)].map(m=>[m[1],+m[2]])
+      .sort((a,b)=>DAYS.indexOf(a[0])-DAYS.indexOf(b[0]) || a[1]-b[1]);
+    const result=[];
+    for(const [day,period] of list){
+      const last=result.at(-1), start=startOf(day,period);
+      if(last?.day===day && last.period===period-1){last.end=start+LENGTH;last.period=period}
+      else result.push({day,start,end:start+LENGTH,period});
+    }
+    return result.map(({day,start,end})=>({day,start,end}));
+  }
+  const courses=OFFERINGS.courses.map(([code,name,en,credits,area,dept,list])=>{
+    const c={code,name,en,credits,area,dept};
+    c.sections=list.map(([no,slots,english])=>({id:code+"-"+no,no,slots,english,blocks:blocks(slots),course:c}));
+    return c;
+  });
+  const sections=new Map(courses.flatMap(c=>c.sections.map(s=>[s.id,s])));
+
+  /* ---------- 저장 형식 ---------- */
+  // Firestore는 배열 안의 배열을 저장하지 못하므로 직접 추가한 일정은 요일을 한 문자열로 적는다.
+  const MAX_TABLES=8, MAX_ITEMS=40;
+  const str=(s,max,min=0)=>typeof s==="string" && s.length<=max && s.trim().length>=min;
+  const only=(o,keys)=>!!o && typeof o==="object" && !Array.isArray(o) && Object.keys(o).every(k=>keys.includes(k));
+  const minute=n=>Number.isInteger(n) && n>=0 && n<=1440;
+  function validItem(i){
+    if(i?.memo!==undefined && !str(i.memo,60,1)) return false;
+    if(i?.id!==undefined) return only(i,["id","memo"]) && /^[A-Z]{3}\d{5}-\d{2}$/.test(i.id);
+    return only(i,["name","days","start","end","memo"]) && str(i.name,60,1) && /^[월화수목금토]{1,6}$/.test(i.days)
+      && new Set(i.days).size===i.days.length && minute(i.start) && minute(i.end) && i.end-i.start>=10;
+  }
+  const valid=v=>only(v,["tables","active"]) && Array.isArray(v.tables) && v.tables.length>0 && v.tables.length<=MAX_TABLES
+    && Number.isInteger(v.active) && v.active>=0 && v.active<v.tables.length
+    && v.tables.every(t=>only(t,["name","term","items"]) && str(t.name,30,1) && /^\d{4}-[12]$/.test(t.term)
+      && Array.isArray(t.items) && t.items.length<=MAX_ITEMS && t.items.every(validItem));
+
+  // 학기가 지난 시간표의 분반은 현재 자료에 없을 수 있어 section이 비어 있다.
+  function resolve(item){
+    if(!item.id) return {item,name:item.name,credits:0,blocks:[...item.days].map(day=>({day,start:item.start,end:item.end}))};
+    const s=sections.get(item.id);
+    return s?{item,section:s,name:s.course.name,credits:s.course.credits,blocks:s.blocks}
+      :{item,name:item.id,credits:0,blocks:[],missing:true};
+  }
+  const overlap=(a,b)=>a.some(x=>b.some(y=>x.day===y.day && x.start<y.end && y.start<x.end));
+  // 이미 담은 일정 중 겹치거나 같은 과목인 것을 돌려준다.
+  function clash(items,next){
+    const n=resolve(next);
+    return items.map(resolve).find(o=>overlap(o.blocks,n.blocks)
+      || (n.section && o.section?.course===n.section.course)) || null;
+  }
+  const credits=items=>items.reduce((sum,i)=>sum+resolve(i).credits,0);
+
+  /* ---------- 과목명 대조 ---------- */
+  const key=name=>Planner.key(name.normalize("NFKC")).replace(/[^\p{L}\p{N}]/gu,"");
+  // 데이타구조와 Data Structures처럼 언어만 다른 과목을 같은 과목으로 보기 위한 영문 키
+  const english=name=>/[가-힣]/.test(name)?"":name.toLowerCase().replace(/^introduction to /,"")
+    .replace(/[^a-z0-9]+/g," ").trim().split(" ").map(w=>w.length>3?w.replace(/s$/,""):w).join("");
+  const depts={csee:"AI컴퓨터전자",ai:"AI융합",biz:"경영경제",space:"공간환경",intl:"국제어문",law:"법학부",
+    welfare:"상담복지",comm:"커뮤니케이션",convergence:"창의융합",life:"생명과학",mech:"기계제어"};
+  const inDept=(c,track)=>!!track && c.dept.startsWith(depts[track.major]||"없음");
+  const byKey=new Map(), byBase=new Map();
+  const put=(map,k,c)=>map.has(k)?map.get(k).push(c):map.set(k,[c]);
+  for(const c of courses){
+    put(byKey,key(c.name),c);
+    if(/\(.*\)$/.test(c.name)) put(byBase,key(c.name.replace(/\(.*\)$/,"")),c);
+  }
+  // 직업과 진로설계(전산전자)처럼 괄호가 붙은 이름은 같은 학부의 과목일 때만 연결한다.
+  function find(name,track){
+    const exact=byKey.get(key(name))||[];
+    return exact.find(c=>inDept(c,track)) || exact[0] || (byBase.get(key(name))||[]).find(c=>inDept(c,track));
+  }
+
+  /* ---------- 추천 ---------- */
+  const chapel=c=>/^(신앙1|신앙3)$/.test(c.area);
+  const training=c=>c.name.startsWith("공동체리더십훈련");
+  // 채플 3, Calculus 2처럼 번호로 이어지는 과목의 이름과 번호
+  function series(name){
+    const m=key(name).match(/^(.*\D)([1-9])$/);
+    return m?{base:m[1],n:+m[2]}:null;
+  }
+  const levelOf=c=>+c.code[3];
+
+  // 고른 과목이 모두 들어가는 분반 조합을 찾는다. best면 늦은 시간과 빈 시간이 적은 조합을 고른다.
+  function arrange(picked,fixed,best=false){
+    const list=picked.map(c=>c.sections).sort((a,b)=>a.length-b.length);
+    let answer=null, lowest=Infinity, steps=0;
+    function cost(chosen){
+      let total=0;
+      const all=[...fixed,...chosen.flatMap(s=>s.blocks)];
+      for(const s of chosen){
+        if(!s.blocks.length) total+=4;
+        if(s.english===100 && s.course.sections.some(x=>x.english<100)) total+=0.4;
+        for(const b of s.blocks) total+=(b.day==="토"?6:0)+(b.start>=1080?3:0);
+      }
+      for(const day of DAYS){
+        const today=all.filter(b=>b.day===day).sort((a,b)=>a.start-b.start);
+        if(today.length) total+=0.5;
+        for(let i=1;i<today.length;i++) total+=Math.max(0,today[i].start-today[i-1].end-15)/90;
+      }
+      return total;
+    }
+    (function next(i,chosen,busy){
+      if((!best && answer) || steps++>(best?20000:4000)) return;
+      if(i===list.length){
+        const value=best?cost(chosen):0;
+        if(value<lowest){lowest=value;answer=chosen}
+        return;
+      }
+      for(const s of list[i]) if(!overlap(s.blocks,busy)) next(i+1,[...chosen,s],[...busy,...s.blocks]);
+    })(0,[],fixed);
+    return answer;
+  }
+
+  // 선택한 트랙의 추천 과목을 먼저, 추천 교양을 그다음에 담고 남는 학점은 부족한 졸업 요건으로 채운다.
+  // 이미 담은 일정은 그대로 두고 빈 시간에만 넣는다.
+  function recommend(p,items=[],limit=18){
+    const stats=Planner.progress(p), {rule,completed,plans}=stats, {t,partner}=rule;
+    const index=p.semesters+1, half=+OFFERINGS.term.at(-1), year=Math.min(4,Math.ceil(index/2));
+    const next=p.semesters*2+1;
+    const kept=items.map(resolve), fixed=kept.flatMap(k=>k.blocks);
+    const rows=Planner.recommend(p,stats);
+    const tracks=[t,partner].filter(Boolean);
+    const roadmap=new Map();
+    for(const r of rows) for(const name of r.names){
+      const c=find(name,tracks.find(x=>x.area===r.area));
+      if(c && !roadmap.has(c)) roadmap.set(c,r);
+    }
+    const areaOf=c=>roadmap.get(c)?.area || tracks.find(x=>inDept(c,x))?.area || (c.area || c.dept==="GLS"?"general":"other");
+    const asDone=(c,area=areaOf(c))=>({name:c.name,area,credits:c.credits,term:next,status:"done",grade:"A0"});
+
+    // 다른 학기로 미룬 계획은 이수할 것으로 보고, 이번 학기 계획은 가장 먼저 배치한다.
+    const soon=plans.filter(c=>c.term===next || !c.term), later=plans.filter(c=>c.term && c.term!==next);
+    const done=[...completed,...later.map(c=>({...c,status:"done",grade:"A0"})),
+      ...kept.filter(k=>k.section).map(k=>asDone(k.section.course))];
+    const names=new Set(), alias=new Set();
+    const note=(name,en="")=>{names.add(key(name));for(const e of [english(name),english(en)]) if(e) alias.add(e)};
+    done.forEach(c=>note(c.name));
+    kept.forEach(k=>k.section && note(k.name,k.section.course.en));
+    const taken=c=>names.has(key(c.name)) || alias.has(english(c.name)) || alias.has(english(c.en));
+    const finished=completed.map(c=>series(c.name)).filter(Boolean);
+    const free=c=>chapel(c) || training(c) || /^사회봉사/.test(c.name);
+    const now=new Set(kept.filter(k=>k.section).map(k=>series(k.name)?.base).filter(Boolean));
+    function ready(c){
+      const s=series(c.name);
+      if(s){
+        if(now.has(s.base)) return false;
+        if(!free(c)){
+          const best=Math.max(0,...finished.filter(f=>f.base===s.base).map(f=>f.n));
+          if(s.n<=best || s.n>best+1) return false;
+        }
+      }
+      // 미분을 배우기 전에는 이어지는 수학 과목을 권하지 않는다.
+      if(/^(미분방정식과응용|공학수학)$/.test(key(c.name)) && ![...names].some(n=>/^calculus|^수학\d/.test(n))) return false;
+      // 실험은 같은 이름의 강의를 먼저 들었거나 함께 담을 때만 추천한다.
+      const lab=key(c.name).match(/^(.+)실험[12]?$/);
+      return !lab || [...names].some(n=>n.startsWith(lab[1]) && !n.includes("실험"));
+    }
+
+    const picked=[], reasons=new Map(), rejected=new Set();
+    let load=kept.reduce((n,k)=>n+(k.section && !training(k.section.course)?k.credits:0),0);
+    function add(c,reason){
+      if(rejected.has(c)) return false;
+      const cost=training(c)?0:c.credits;
+      if(load+cost>limit) return false;
+      if(!arrange([...picked,c],fixed)){rejected.add(c);return false}
+      picked.push(c);
+      reasons.set(c.code,reason);
+      load+=cost;
+      done.push(asDone(c));
+      note(c.name,c.en);
+      const s=series(c.name);
+      if(s) now.add(s.base);
+      return true;
+    }
+    for(const plan of soon){
+      const c=find(plan.name,tracks.find(x=>x.area===plan.area));
+      if(c && !taken(c)) add(c,"나의 로드맵 계획");
+    }
+
+    // 과목을 하나 들었다고 가정하고 졸업 요건표를 다시 계산해 실제로 줄어드는 요건을 찾는다.
+    const audit=list=>{
+      const table=Graduation.build({...p,courses:list});
+      return [...table.rows,...table.summary].filter(r=>r.missing && !/^(교양 합계|자유선택|교양$|일반기초교양|1전공|2전공|전공 ·)/.test(r.title));
+    };
+    function gain(before,c){
+      const after=new Map(audit([...done,asDone(c)]).map(r=>[r.title,r]));
+      for(const r of before){
+        if(r.state!=="fail") continue;
+        const a=after.get(r.title);
+        if(a && a.missing.join()!==r.missing.join()) return {title:r.title,must:true,short:r.short};
+        if(a && a.short<r.short) return {title:r.title,must:false,short:r.short};
+      }
+      return null;
+    }
+    // 트랙의 추천 교양. Calculus 2를 권하면 먼저 들어야 하는 Calculus 1도 함께 본다.
+    const advised=new Map();
+    for(const x of tracks) for(const raw of (x.ga||"").split(",").map(n=>n.trim()).filter(Boolean)){
+      const name=/^(python|파이썬)(프로그래밍)?$/i.test(raw)?"파이썬 프로그래밍":raw, s=series(name);
+      const list=s?Array.from({length:s.n},(_,i)=>s.base+(i+1)):[name];
+      for(const n of list){
+        const c=find(n,x);
+        if(c && !roadmap.has(c) && !advised.has(c)) advised.set(c,x);
+      }
+    }
+    // 채플·교양 과목은 이름으로 영역을 찾을 수 있는 것만 다룬다. 외국인·신입생 전용 과목은 뺀다.
+    const pool=courses.filter(c=>(c.area || c.dept==="GLS") && !/외국인|English Chapel/.test(c.name)
+      && !["","korean","english1"].includes(Graduation.detect(c.name,p.admissionYear)) && !(year>1 && c.name==="1학년 세미나"));
+    const steps=["englishfoundation","englishcommunication","englishreadingandcomposition","eap"];
+    const passedStep=Math.max(-1,...completed.map(c=>steps.findIndex(s=>key(c.name).startsWith(s))));
+    const needEnglish=!p.targets.audit?.eap && passedStep<3;
+    function generals(before){
+      const list=[];
+      for(const c of pool){
+        if(taken(c) || rejected.has(c) || !ready(c)) continue;
+        const g=gain(before,c);
+        if(!g) continue;
+        const timed=c.sections.some(s=>s.blocks.length);
+        list.push({c,reason:g.title,score:(g.must?0:2)-(advised.has(c)?0.6:0)+(levelOf(c)>year?2:0)
+          +(timed || free(c)?0:1.5)+(!g.must && c.credits>g.short?0.3:0)});
+      }
+      if(needEnglish && passedStep>=0){
+        const c=courses.find(c=>key(c.name).startsWith(steps[passedStep+1]));
+        if(c && !taken(c) && !rejected.has(c)) list.push({c,reason:"영어1 다음 단계",score:0});
+      }
+      return list.sort((a,b)=>a.score-b.score);
+    }
+
+    // 전공은 이수한 진도에 가장 가까운 학년부터 고르고, 아직 오지 않은 학년의 과목은 넣지 않는다.
+    // 아직 시작하지 않은 2전공은 1학년 과목부터 권한다.
+    const target=new Map(tracks.map(x=>[x.area,Math.min(year,Planner.nextLevel(x,completed)||(x===partner?1:year))]));
+    const need=new Map([[t?.area,rule.credits],[partner?.area,rule.second]]);
+    const leftOf=(area,goal=need.get(area)||0)=>goal-Academic.sum(done.filter(c=>Planner.areaOf(c,rule)===area));
+    const placeOf=r=>{const m=r.source.match(/^(\d)학년 ([12])학기/);return m?{year:+m[1],half:+m[2]}:null};
+    function majors(before,area,early){
+      const list=[];
+      for(const [c,r] of roadmap){
+        if(r.area!==area || taken(c) || rejected.has(c) || r.blocked.length || !ready(c)) continue;
+        const place=placeOf(r);
+        if((place?.year||levelOf(c))>year) continue;
+        const later=!!place && (place.year-1)*2+place.half>index;
+        if(later!==early) continue;
+        const required=gain(before.filter(x=>x.title.startsWith("전공필수")),c);
+        if(need.get(r.area) && leftOf(r.area)<=0 && !required && !r.must && !r.retry) continue;
+        const goal=target.get(r.area), distance=place?(place.year>goal?(place.year-goal)*1.5:goal-place.year):2;
+        list.push({c,score:distance-(r.retry?6:0)-(required?.must?1.6:required?0.8:0)-(r.must?1:0)
+            +(place && place.half!==half?0.5:0)+(c.sections.some(s=>s.blocks.length)?0:3),
+          reason:[r.retry?"재수강":r.group+" 트랙 추천",r.source,required?"전공필수":r.must?"필수":""].filter(Boolean).join(" · ")});
+      }
+      return list.sort((a,b)=>a.score-b.score);
+    }
+
+    // 학점 제한과 무관하거나 매 학기 듣는 과목을 먼저 넣는다.
+    let before;
+    for(const base of [chapel,training]){
+      before=audit(done);
+      const x=generals(before).find(x=>base(x.c));
+      if(x) add(x.c,"졸업 요건 · "+x.reason);
+    }
+    // 두 전공이면 남은 학점에 비해 덜 담은 트랙부터 한 과목씩 번갈아 담는다.
+    const count=new Map(tracks.map(x=>[x.area,0]));
+    for(const c of [...kept.filter(k=>k.section).map(k=>k.section.course),...picked]){
+      const area=areaOf(c);
+      if(count.has(area)) count.set(area,count.get(area)+c.credits);
+    }
+    const weight=new Map(tracks.map(x=>[x.area,Math.max(1,leftOf(x.area))]));
+    function fillTracks(early){
+      for(let found=true;found && load<limit;){
+        const before=audit(done);
+        found=false;
+        for(const x of tracks.slice().sort((a,b)=>count.get(a.area)/weight.get(a.area)-count.get(b.area)/weight.get(b.area))){
+          const pick=majors(before,x.area,early).find(m=>add(m.c,m.reason));
+          if(!pick) continue;
+          count.set(x.area,count.get(x.area)+pick.c.credits);
+          found=true;
+          break;
+        }
+      }
+    }
+    fillTracks(false);
+    // 교양 학점이 남았거나 부족한 졸업 요건을 줄이는 추천 교양만 담는다.
+    for(const [c,x] of advised){
+      if(taken(c) || rejected.has(c) || levelOf(c)>year || !ready(c)) continue;
+      if(leftOf("general",rule.general)<=0 && !gain(audit(done),c)) continue;
+      add(c,x.group+" 트랙 추천 교양");
+    }
+    while(load<limit){
+      const list=generals(audit(done));
+      if(!list.find(x=>add(x.c,"졸업 요건 · "+x.reason))) break;
+    }
+    // 그래도 학점이 남으면 같은 학년의 다음 학기 과목을 당겨 담는다.
+    fillTracks(true);
+
+    const chosen=arrange(picked,fixed,true)||[];
+    // 이번 학기 순서인데 같은 이름의 과목을 시간표에서 찾지 못한 전공 과목
+    const absent=rows.filter(r=>{
+      const place=placeOf(r);
+      return place && place.half===half && place.year<=year && !r.blocked.length
+        && !r.names.some(n=>find(n,tracks.find(x=>x.area===r.area)));
+    }).map(r=>r.name);
+    return {tracks:tracks.map(x=>x.group+" · "+x.name),items:chosen.map(s=>({id:s.id})),reasons,absent,index,year:Math.ceil(index/2),half:index%2?1:2,load,limit,
+      askEnglish:needEnglish && passedStep<0 && p.admissionYear>=2015};
+  }
+
+  return {DAYS,MAX_TABLES,MAX_ITEMS,term:OFFERINGS.term,courses,sections,blocks,valid,resolve,overlap,clash,credits,recommend};
+})();
