@@ -264,3 +264,45 @@ form .note,.auth-box .note{font-size:13px}
 }
 .proposals summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--blue);padding:13px 0}
 .proposals details{margin-top:4px}
+
+/* 성적표 사진 불러오기 */
+.record-actions{gap:10px}
+.btn.import-btn{background:var(--blue);gap:7px}
+.btn.import-btn:hover{background:#004e45}
+#importer{width:min(840px,100% - 28px);max-height:90dvh;overscroll-behavior:contain;padding-bottom:22px}
+#importer h2{margin-bottom:10px}
+#drop-zone{display:grid;justify-items:center;gap:9px;padding:24px 14px;background:#f4faf8;border:1px dashed #7ab3a6;border-radius:14px;margin:20px 0 10px;text-align:center}
+#drop-zone.dragging{background:#def4ec}
+#choose-files{border:1px solid #99c6bc;background:white;color:var(--blue)}
+#drop-zone small,.scan-labels{font-size:13px;color:var(--dim)}
+.privacy,#scan-status{font-size:14px;color:var(--blue)}
+#scan-status:not(:empty),#scan-error:not(:empty){margin-top:12px}
+.scan-page{border-top:1px solid var(--line);padding-top:16px;margin-top:20px}
+.scan-photo summary,.scan-group-head strong{font-weight:bold}
+.scan-photo summary{cursor:pointer;font-size:15px}
+.scan-photo img{width:100%;display:block;margin-top:12px}
+.scan-group-head{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0 8px}
+.scan-group-head select{width:auto;max-width:100%}
+.scan-group-head button{margin-left:auto}
+.scan-row{display:grid;grid-template-columns:24px 2fr 1.35fr 84px 88px;gap:6px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.scan-row.omitted{background:var(--soft);color:var(--dim)}
+.scan-row .pick{width:18px;height:18px;accent-color:var(--blue);cursor:pointer}
+#importer select,#importer input:not(.pick){height:42px;padding-inline:9px;font-size:15px}
+.scan-tip,.suggest-name{grid-column:2/-1;color:#955011;font-size:13px}
+.scan-tip:empty{display:none}
+.suggest-name{color:var(--blue);text-decoration:underline}
+#scan-footer{position:sticky;bottom:-22px;display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:14px;padding:14px 0 18px;background:white;border-top:1px solid var(--line);font-weight:bold;font-size:15px}
+#scan-footer button{flex:none}
+#save-import:disabled{cursor:not-allowed}
+@media(max-width:660px){
+ #importer{padding:20px 16px 14px}
+ #importer h2{font-size:22px}
+ .record-actions{width:100%;gap:8px}
+ .record-actions .btn{flex:1 1 auto;font-size:14px;padding:0 10px}
+ .scan-row{grid-template-columns:23px minmax(94px,1fr) 61px 70px;gap:8px 5px}
+ .scan-row .subject{grid-column:2/-1}
+ .scan-row .area{grid-column:2}
+ #importer select,#importer input:not(.pick){font-size:16px;padding-inline:5px}
+ #scan-footer{bottom:-14px;font-size:13px;padding:10px 0;flex-wrap:wrap}
+ #scan-footer button{flex:auto}
+}

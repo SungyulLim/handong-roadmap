@@ -6,7 +6,7 @@
 
 - 한동대학교 학생이 **전공 → 트랙** 순서로 고르면 **학기별 추천 과목**을 보여 주는 한 페이지 웹사이트입니다.
 - 12개 학부, 65개 트랙이 들어 있습니다.
-- 순수 HTML/CSS/JavaScript입니다. 프레임워크, 패키지, 빌드 과정이 없습니다.
+- 순수 HTML/CSS/JavaScript입니다. 프레임워크, 패키지 설치, 빌드 과정이 없습니다.
 - Vercel에 정적 사이트로 배포할 예정입니다.
 - 과목 자료의 출처는 한동대학교 대학일자리플러스센터 「전공별 로드맵」 PDF입니다. 학교의 공식 페이지가 아닙니다.
 
@@ -21,9 +21,11 @@
 | `academic.js`, `planner.js` | 학업 기록 검증, 평점 계산, 학번별 학점과 트랙 추천 |
 | `account.js`, `firebase-client.js` | 개인 로드맵, 수강 기록, Google 인증과 Firestore 저장 |
 | `server.mjs` | 로컬 서버 및 공개 파일 목록 |
-| `planner.test.mjs` | 학점 및 추천 회귀 검사 |
+| `transcript.js`, `importer.js` | 성적표 행 해석, 브라우저 사진 인식, 검토 및 일괄 등록 |
+| `ocr/` | 자체 제공하는 Tesseract.js, 워커, 코어, 한글·영문 모델과 라이선스 |
+| `planner.test.mjs`, `transcript.test.mjs` | 학점, 추천, 성적표 회귀 검사 |
 
-개인 로드맵은 `node server.mjs`로 실행하고 `node --test planner.test.mjs`로 계산 결과를 검사합니다. 브라우저 파일은 data → academic → planner → firebase-client → app → account 순으로 불러옵니다. Firebase 인증과 저장에는 인터넷 연결이 필요합니다.
+개인 로드맵은 `node server.mjs`로 실행하고 `node --test planner.test.mjs transcript.test.mjs`로 계산 결과를 검사합니다. 브라우저 파일은 data → academic → planner → firebase-client → app → transcript → importer → account 순으로 불러옵니다. Firebase 인증과 저장에는 인터넷 연결이 필요합니다.
 
 기존 사용자 문서의 `targets`에 `degree`(이수 방식 mode, 2전공 트랙 코드 second)와 `general`(교양 목표)을 저장합니다. 과목의 `retryTerm`은 F·NP 재수강 계획이 있을 때만 사용합니다. 트랙의 선택 속성 `requires`는 원본 유의점에 명시된 선수과목만 연결합니다. 학점 자료의 출처와 적용 범위는 README에 기록합니다.
 | `README.md` | 사람을 위한 짧은 사용법과 배포 방법 |
@@ -31,6 +33,8 @@
 - `index.html`은 `data.js`를 먼저, `app.js`를 나중에 불러옵니다. 이 순서를 바꾸면 동작하지 않습니다.
 - `file://`로 열어도 동작해야 합니다. 그래서 `type="module"`과 `fetch()`를 쓰지 않습니다.
 - 외부에서 불러오는 것은 Google Fonts(Anton, Black Han Sans, Noto Sans KR)뿐입니다.
+
+성적표는 HTTP(S)에서 사진을 선택할 때만 같은 출처의 인식 도구를 불러옵니다. 이미지와 인식 원문을 저장소나 로그에 남기지 않습니다. 회귀 검사는 가상 데이터로 작성합니다.
 
 ## 3. 화면 흐름
 

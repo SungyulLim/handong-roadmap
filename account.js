@@ -269,6 +269,8 @@ const Account = (() => {
     if(!$("personal").hidden) dashboard(location.hash.slice(1));
     toast(message);
   }
+  const importer=GradeImport.setup({areas,terms,options,profile:()=>user?.profile,save});
+  $("open-import").onclick=()=>{if(user?.profile && location.hash==="#records") importer.open()};
   function openSettings(major=user.profile.major,track=user.profile.track){
     profileForm.reset(user.profile,Planner.selected({major,track}));
     $("settings").showModal();
@@ -369,6 +371,7 @@ const Account = (() => {
     if(choose) choose.onclick=()=>openSettings();
     $("calculation").textContent=(rule.mode==="manual"?"직접 설정한 목표입니다. ":p.admissionYear<2015?"140학점 체제 기준입니다. 실무 영역과 130학점 전환 여부를 확인하세요. ":"학교의 공통 학점 기준입니다. ")+
       (plan?"영어강의·교양 세부 영역·공학인증 등은 HISNet 졸업기준을 확인하세요.":"계획·F·NP는 이수 학점에서, P·NP·성적 미입력은 평점에서 제외합니다.");
+    $("open-import").hidden=plan;
     $("list-title").textContent=plan?"학기별 추천과 수강 계획":"학기별 성적";
     $("other-page").href=plan?"#records":"#plan";
     $("other-page").textContent=plan?"수강 기록·성적 보기":"나의 로드맵 보기";

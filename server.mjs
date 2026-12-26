@@ -5,10 +5,13 @@ import {readFile} from 'node:fs/promises';
 const port = Number(process.env.PORT || 8000);
 const files = new Map([
   ['/index.html','text/html'], ['/style.css','text/css'], ['/mark.svg','image/svg+xml'],
-  ...['data','planner','app','account','firebase-client','academic'].map(n=>['/'+n+'.js','text/javascript'])
+  ...['data','planner','app','account','firebase-client','academic','transcript','importer'].map(n=>['/'+n+'.js','text/javascript'])
 ]);
+for(const entry of ["tesseract.min.js","worker.min.js","tesseract-core-lstm.wasm.js","tesseract-core-simd-lstm.wasm.js","eng.traineddata.gz","kor.traineddata.gz"]){
+  files.set("/ocr/"+entry,entry.endsWith(".gz")?"application/gzip":"text/javascript");
+}
 const csp = [
-  "default-src 'self'", "script-src 'self' https://www.gstatic.com https://apis.google.com",
+  "default-src 'self'", "img-src 'self' blob:", "worker-src 'self'", "script-src 'self' https://www.gstatic.com https://apis.google.com",
   "connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://handong-roadmap.firebaseapp.com",
   "frame-src https://handong-roadmap.firebaseapp.com https://accounts.google.com",
   "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'"
@@ -19,7 +22,7 @@ createServer(async (req,res)=>{
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Cross-Origin-Opener-Policy','same-origin-allow-popups');
-  res.setHeader('Content-Security-Policy',csp);
+  res.setHeader('Content-Security-Policy',file==='/ocr/worker.min.js'?"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'":csp);
   if(!['localhost:'+port,'127.0.0.1:'+port].includes(req.headers.host)) return res.writeHead(403).end();
   if(!files.has(file) || !['GET','HEAD'].includes(req.method)) return res.writeHead(404).end();
   try{

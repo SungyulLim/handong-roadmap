@@ -40,6 +40,14 @@ node server.mjs
 4. 수강 기록에서는 로드맵에 없는 과목도 직접 추가할 수 있습니다. 같은 과목명은 공백과 영문 대소문자를 무시하고 한 번만 등록합니다. 재수강은 기존 기록을 수정합니다.
 5. 나의 로드맵에서는 학기별로 과목을 계획하고 완료 후 이수 기록으로 변경합니다. 계절학기는 과목 추가에서 선택할 수 있습니다.
 
+## 성적표 사진 등록
+
+1. 한동 계정으로 로그인하고 **나의 수강 기록 → 성적표 사진 등록**을 선택합니다. 한동 성적조회 화면의 열 제목과 과목 전체가 보이도록 학기별로 캡처하세요. JPG, PNG, WebP를 장당 15MB 이하로 최대 8장까지 선택할 수 있습니다.
+2. 사진별로 등록 학기를 선택하세요. 학년과 학기는 휴학을 고려해 직접 지정합니다. 원본을 펼쳐 과목명, 이수 구분, 학점, 성적을 확인하고, 틀린 값은 수정하거나 빠진 과목을 추가하세요. 사진이 흐리거나 표 양식이 다르면 일부 행이 누락될 수 있습니다.
+3. 기존 이수 과목은 기본적으로 제외합니다. 재수강으로 교체하려면 해당 과목을 선택하세요. 같은 과목을 여러 번 선택할 수 없습니다. 선택한 과목의 합계와 평균을 확인한 뒤 **선택 과목 등록**을 누릅니다. 교체하는 경우 이전 기록이나 계획은 남지 않습니다.
+
+사진은 브라우저에서만 처리합니다. 이미지를 선택한 뒤 같은 사이트에서 인식 도구와 언어 모델을 내려받습니다. 원본, 파일명, 인식 원문은 전송하지 않으며 검토 후 등록한 과목만 기존 수강 기록에 반영합니다.
+
 ## 졸업 학점과 학기별 추천
 
 - [한동대학교 졸업 안내](https://www.handong.edu/kor/camplife/inform/school/degree/)와 [전공별 허용 범위표](https://www.handong.edu/kor/camplife/inform/school/tran-connect/)의 공개 기준을 적용합니다. 2015학번부터 총 130학점과 교양 52학점, 이전 학번은 [구 수강편람](https://admissions.handong.edu/ext/bbs/download.dcp?id=7338)의 140학점 체제와 일반기초교양 40학점을 기본값으로 사용합니다. 130학점 전환자와 별도 적용 대상은 직접 설정하세요. 실무·영어강의·인증·세부 영역별 졸업심사는 HISNet에서 확인합니다.
@@ -65,7 +73,9 @@ node server.mjs
 | app.js | 탐색, 검색, 화면 전환 |
 | account.js | 로그인, 학업 정보 등록, 수강 기록과 학기별 계획 화면 |
 | planner.js | 학번별 기준, 이수 방식, 계획 반영 후 잔여 학점, 학기별 추천 |
-| planner.test.mjs | 학점과 추천 테스트. `node --test planner.test.mjs`로 실행 |
+| transcript.js, importer.js | 성적표 인식과 일괄 등록 |
+| ocr/ | Tesseract.js와 한국어·영어 모델. 출처와 라이선스는 ocr/NOTICE.txt 참조 |
+| planner.test.mjs, transcript.test.mjs | 학점과 추천, 성적표 검사. `node --test planner.test.mjs transcript.test.mjs`로 실행 |
 | academic.js | 학업 정보 검증, 학점과 평점 계산 |
 | firebase-client.js | 학교 Google 인증, Firestore 읽기와 저장 |
 | firestore.rules, firebase.json, .firebaserc | 접근 권한과 Firebase 프로젝트 설정 |
