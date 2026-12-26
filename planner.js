@@ -8,26 +8,25 @@ const Planner = (() => {
   const selected=p=>find(p.major+"-"+(p.track+1));
   const cs="csee:컴퓨터공학", ee="csee:전자공학";
   const double=(credits,mode="standard")=>({mode,credits,second:33,label:"복수전공 "+credits+" + 33"});
-  const single=credits=>({mode:"solo",credits,second:0,label:"단수심화 "+credits+(credits===60?" · 공학인증":"")});
-  const base=year=>year>=2015?{total:130,general:52}:{total:140,general:40};
+  // 공학인증 심화는 교양 합계가 공통 기준보다 많으므로 general로 따로 지정한다.
+  const single=(credits,general)=>({mode:"solo",credits,second:0,...(general && {general}),
+    label:"단수심화 "+credits+(general?" · 공학인증":"")});
+  const base=(year,rule)=>year>=2015?{total:130,general:rule?.general||52}:{total:140,general:40};
   function choices(year,t) {
     if(!t) return [{mode:"undecided",credits:0,second:0,label:"전공 미정"}];
     if(t.group==="특화 프로그램") return [{mode:"program",credits:0,second:0,label:"특화 프로그램 · 학위 전공 별도 확인"}];
     if(t.area===cs){
       const result=[double(year>=2019?45:year>=2017?40:33)];
+      if(year<2019) result.push(double(45,"intensive"));
       if(year>=2017) result.push({...double(33,"paired"),label:"컴퓨터공학 33 + 전자공학 33"});
-      else result.push(double(45,"intensive"));
-      return [...result,single(60)];
+      return [...result,single(60,58)];
     }
-    if(t.area===ee) return [double(33),single(60)];
+    if(t.area===ee) return [double(33),single(60,56)];
     const secondary={mode:"secondary",credits:33,second:0,label:"2전공 33 · 1전공 별도 확인"};
-    if(t.code==="convergence-1" || t.code==="ai-4" || t.code==="ai-5") return [secondary];
-    // 학사 안내와 2026 모집요강의 허용 범위가 달라 1전공 가능 여부는 따로 안내한다.
-    if(t.major==="ai" && t.track>0){
-      const choices=[secondary,double(33)];
-      if(t.group==="데이터사이언스") choices.push(double(45,"intensive"));
-      return choices;
-    }
+    if(t.code==="ai-4" || t.code==="ai-5") return [secondary];
+    // 1전공을 기본으로 하되, 이미 2전공 기준으로 저장한 기록도 유지되도록 선택지를 남긴다.
+    if(t.code==="convergence-1" || t.group==="데이터사이언스") return [double(33),double(45,"intensive"),secondary];
+    if(t.group==="AI융합") return [double(33),secondary];
     const result=[double(33)];
     if(["biz","intl","law","welfare","comm","mech","design","life"].includes(t.major)) result.push(double(45,"intensive"));
     if(t.major==="life") result.push(single(66));
@@ -46,9 +45,20 @@ const Planner = (() => {
       return true;
     });
   }
+  // 학점만으로 판정할 수 없는 전공 선택 조건. 학사운영안내의 복수전공 허용범위를 따른다.
+  function cautions(t,partner) {
+    const picked=[t,partner].filter(Boolean), notes=[];
+    if(picked.some(x=>x.code==="convergence-2"))
+      notes.push("글로벌한국학 한국언어문화는 외국인 학생만 전공으로 선택할 수 있습니다.");
+    if(picked.some(x=>x.code==="ai-2" || x.code==="ai-3"))
+      notes.push("AI융합 ICT·ACE 트랙은 함께 이수할 수 있는 전공이 제한됩니다. HISNet 전공변경 공지를 확인하세요.");
+    if(t?.group==="기계공학" && partner?.group==="전자공학")
+      notes.push("기계공학 1전공과 전자공학 2전공은 양쪽 학부장의 승인이 있어야 합니다.");
+    return notes;
+  }
   function requirements(p) {
     const t=selected(p), year=p.admissionYear;
-    const {total,general}=base(year);
+    const {total}=base(year);
     const modes=choices(year,t), saved=p.targets.degree;
     const target=t?p.targets[t.area]||0:0;
     // 이전 버전의 직접 입력값은 자동 기준과 다를 때 보존한다.
@@ -58,7 +68,7 @@ const Planner = (() => {
     const rule=modes.find(c=>c.mode===saved?.mode)||modes[0];
     const list=partners(year,t,rule.mode);
     const partner=list.find(x=>x.code===saved?.second) || (rule.mode==="paired"?list[0]:null);
-    return {...rule,total,general,t,partner};
+    return {...rule,...base(year,rule),t,partner};
   }
   function validDegree(p){
     const d=p.targets.degree;
@@ -204,5 +214,5 @@ const Planner = (() => {
     return results.sort((a,b)=>Number(b.must)-Number(a.must)||Number(!!b.retry)-Number(!!a.retry)
       ||Number(b.priority)-Number(a.priority)||Number(a.advanced)-Number(b.advanced)||Number(a.moved)-Number(b.moved));
   }
-  return {programs,find,selected,base,choices,partners,requirements,validDegree,progress,graduation,recommend,key};
+  return {programs,find,selected,base,choices,partners,cautions,requirements,validDegree,progress,graduation,recommend,key};
 })();

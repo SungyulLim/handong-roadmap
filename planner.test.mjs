@@ -23,6 +23,44 @@ test("심화, 전자공학 연계, 기존 사용자 직접 설정",()=>{
   const legacy=P.requirements(profile({total:144,targets:{"csee:컴퓨터공학":63}}));
   assert.deepEqual([legacy.total,legacy.credits,legacy.mode],[144,63,"manual"]);
 });
+test("공학인증 심화의 교양 학점",()=>{
+  const general=(patch,year=2022)=>P.requirements(profile({admissionYear:year,targets:{general:52,degree:{mode:"solo",second:""}},...patch})).general;
+  assert.equal(general({track:3}),58); // AI·컴퓨터공학심화
+  assert.equal(general({track:0}),56); // 전자공학심화
+  assert.equal(general({track:3},2015),58);
+  assert.equal(general({track:3},2014),40);
+  assert.equal(general({major:"life",track:0}),52);
+  const p=profile({targets:{degree:{mode:"solo",second:""}},courses:[
+    course("전공",{credits:30}),course("전공2",{credits:30}),
+    ...[26,26,18].map((credits,i)=>course("기타"+i,{credits,area:i<2?"general":"other",grade:"P"}))]});
+  const audit=P.graduation(P.progress(A.validate(p)));
+  assert(!audit.met);
+  assert.equal(audit.rows[1].left,6);
+});
+test("1전공·심화 선택 범위와 기존 2전공 기록 유지",()=>{
+  const credits=(year,code)=>P.choices(year,P.find(code)).map(c=>[c.mode,c.credits]);
+  for(const year of [2017,2018]) assert.deepEqual(credits(year,"csee-4"),[["standard",40],["intensive",45],["paired",33],["solo",60]]);
+  assert.deepEqual(credits(2016,"csee-4"),[["standard",33],["intensive",45],["solo",60]]);
+  assert.deepEqual(credits(2022,"csee-4"),[["standard",45],["paired",33],["solo",60]]);
+  for(const code of ["convergence-1","ai-6"])
+    assert.deepEqual(credits(2022,code),[["standard",33],["intensive",45],["secondary",33]]);
+  for(const code of ["ai-2","ai-3"]) assert.deepEqual(credits(2022,code),[["standard",33],["secondary",33]]);
+  for(const code of ["ai-4","ai-5"]) assert.deepEqual(credits(2022,code),[["secondary",33]]);
+  for(const [major,track] of [["convergence",0],["ai",1],["ai",5]]){
+    const saved=profile({major,track,targets:{degree:{mode:"secondary",second:""}}});
+    assert.equal(P.requirements(A.validate(saved)).mode,"secondary");
+  }
+});
+test("승인·자격 조건이 있는 전공 안내",()=>{
+  const notes=(first,second)=>P.cautions(P.find(first),P.find(second)).join();
+  assert.match(notes("convergence-2"),/외국인/);
+  assert.match(notes("biz-1","convergence-2"),/외국인/);
+  assert.match(notes("mech-1","csee-1"),/학부장/);
+  assert.match(notes("ai-2"),/제한/);
+  assert.equal(notes("csee-1","mech-1"),"");
+  assert.equal(notes("csee-4","biz-1"),"");
+  assert.equal(P.cautions(undefined,undefined).length,0);
+});
 test("이수·계획 제외, F 재수강, 표기 차이와 대체 과목",()=>{
   const p=profile({courses:[course("데이터 구조"),course("이산수학",{grade:"F"}),course("컴퓨터그래픽스"),
     course("AI 개론",{status:"planned",term:9,grade:""}),course("일반",{area:"general",grade:"P"})]});
@@ -136,7 +174,7 @@ test("졸업 학점 판정은 총학점, 교양, 두 전공의 실제 이수만 
 test("단수심화, 전공 미정, 직접 설정 및 트랙 필수 과목 점검",()=>{
   const audit=patch=>P.graduation(P.progress(A.validate(profile(patch))));
   const solo=audit({targets:{degree:{mode:"solo",second:""}}});
-  assert.deepEqual(solo.rows.map(r=>r.target),[130,52,60]);
+  assert.deepEqual(solo.rows.map(r=>r.target),[130,58,60]);
   assert(audit({major:"",track:null}).needsSetup);
   assert(audit({targets:{degree:{mode:"manual",second:""}}}).needsSetup);
   const [track]=audit({major:"biz",track:4,courses:[
