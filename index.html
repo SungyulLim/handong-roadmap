@@ -198,6 +198,9 @@
       <label>학점<input name="credits" type="number" min="0" max="30" step="0.5" required placeholder="학점 입력"></label>
       <label id="grade-label">성적 (선택)<select name="grade"></select></label>
     </div>
+    <label id="category-label">교양 세부 영역<select name="category"></select></label>
+    <label id="design-label">설계학점 (공학인증)<input name="design" type="number" min="0" max="30" step="0.5" placeholder="없으면 비워 두세요"></label>
+    <label class="check"><input name="english" type="checkbox">100% 영어로 진행한 강의</label>
     <label id="retry-label" hidden>재수강 계획<select name="retryTerm"></select></label>
     <p class="note">같은 과목은 한 번만 등록됩니다. 재수강 계획을 세워도 기존 성적은 유지됩니다. 재수강 후에는 학기와 성적을 수정하세요.</p>
     <p class="error" role="alert"></p>
@@ -207,8 +210,10 @@
 <div id="notice" role="status" hidden></div>
 <noscript>이 페이지를 보려면 자바스크립트를 켜 주세요.</noscript>
 <script src="data.js"></script>
+<script src="curriculum.js"></script>
 <script src="academic.js"></script>
 <script src="planner.js"></script>
+<script src="graduation.js"></script>
 <script src="firebase-client.js"></script>
 <script src="app.js"></script>
 <script src="transcript.js"></script>

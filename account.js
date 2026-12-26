@@ -17,6 +17,7 @@ const Account = (() => {
     return '<optgroup label="'+esc(m.name)+'">'+options(groups.map(g=>[m.id+":"+g,g]))+'</optgroup>';
   }).join("");
   editor.elements.area.innerHTML='<option value="">이수 구분 선택</option>'+options([...areas]);
+  editor.elements.category.innerHTML=options([["","자동 분류"],...Object.entries(Graduation.areas).map(([id,a])=>[id,a.name])]);
   function buildTerms(p){
     const lastTerm=Math.max(0,...p.courses.map(c=>Math.max(c.term,c.retryTerm||0)));
     const years=Math.max(4,Math.ceil(lastTerm/4),Math.ceil((p.semesters+1)/2));
@@ -120,6 +121,8 @@ const Account = (() => {
       const t=selected();
       const targets={...p?.targets,general:+f.general.value,degree:{mode:mode.value,second:second.value}};
       if(t) targets[t.area]=+f.target.value;
+      // 1전공이 바뀌면 이전 학부의 추가 요건 제출 여부는 이어받지 않는다.
+      if(targets.audit?.extra && p.major!==t?.major){targets.audit={...targets.audit};delete targets.audit.extra}
       if(second.value) targets[Planner.find(second.value).area]=33;
       const total=+f.total.value;
       if(total && ((t && +f.target.value>total) || targets.general>total))
@@ -293,7 +296,11 @@ const Account = (() => {
     $("editor-h").textContent=editing<0?"과목 추가":"과목 수정";
     $("remove-course").hidden=editing<0;
     editor.elements.retryTerm.value=String(c.retryTerm||0);
+    editor.elements.category.value=c.category||"";
+    editor.elements.design.value=c.design||"";
+    editor.elements.english.checked=!!c.english;
     updateGrade();
+    updateArea();
     $("editor").showModal();
   }
   function updateGrade(){
@@ -301,6 +308,16 @@ const Account = (() => {
     $("grade-label").hidden=f.status.value==="planned";
     $("retry-label").hidden=f.status.value==="planned" || !failed({grade:f.grade.value});
   }
+  // 교양은 과목명으로 세부 영역을 찾고, 설계학점은 공학인증 심화의 전공 과목에만 입력한다.
+  function updateArea(){
+    const f=editor.elements, p=user.profile, rule=Planner.requirements(p);
+    const found=Graduation.place(f.course.value,p,rule);
+    f.category.options[0].textContent="자동 분류 · "+(found||"찾지 못함");
+    $("category-label").hidden=f.area.value!=="general";
+    $("design-label").hidden=!(rule.mode==="solo" && rule.credits===60 && f.area.value===rule.t?.area);
+    f.design.disabled=$("design-label").hidden;
+  }
+  editor.elements.area.onchange=editor.elements.course.oninput=updateArea;
   editor.elements.status.onchange=editor.elements.grade.onchange=updateGrade;
   $("add-course").onclick=()=>openCourse("","",0,location.hash==="#plan"?"planned":"done");
   editor.onsubmit=e=>{
@@ -313,6 +330,10 @@ const Account = (() => {
       if(courses.some((c,i)=>i!==editing && normalize(c.name)===normalize(name))) throw new Error("이미 추가한 과목입니다. 기존 과목을 수정하세요.");
       const status=f.status.value;
       const course={name,term:+f.term.value,area:f.area.value,credits:+f.credits.value,status,grade:status==="done"?f.grade.value:""};
+      if(course.area==="general" && f.category.value) course.category=f.category.value;
+      const design=f.design.disabled?courses[editing]?.design:+f.design.value;
+      if(design) course.design=design;
+      if(f.english.checked) course.english=true;
       if(failed(course) && +f.retryTerm.value) course.retryTerm=+f.retryTerm.value;
       courses[editing<0?courses.length:editing]=course;
       await save({courses},$("editor"),status==="done"?"수강 기록을 저장했습니다.":"수강 계획을 저장했습니다.");
@@ -340,34 +361,62 @@ const Account = (() => {
     if(button) openCourse(user.profile.courses[button.dataset.edit].name);
   };
 
+  const verdicts={pass:"합격",fail:"불합격",check:"확인 필요",info:"–"};
   function graduationPanel(stats){
-    const {rows,met,needsSetup,tracks}=Planner.graduation(stats);
-    const manual=stats.rule.mode==="manual";
-    const subject=manual?"직접 설정한 목표":"학점 요건";
-    const status=met?subject+" 충족":rows.some(r=>r.known && !r.met)?subject+" 미충족":"학업 설정 필요";
-    const known=rows.filter(r=>r.known);
-    const count=known.filter(r=>r.met).length;
-    const lines=rows.map(r=>{
-      const value=r.known?r.earned+" / "+r.target+"학점":r.target?"목표 "+r.target+"학점":"기준 미설정";
-      const result=!r.known?"설정 필요":r.met?"충족":r.left+"학점 부족";
-      return `<li><b>${esc(r.title)}</b><span>${value}</span><strong class="${r.met?"met":""}">${result}</strong></li>`;
-    }).join("");
+    const audit=Graduation.build(user.profile,stats);
+    const {tracks}=Planner.graduation(stats);
+    const row=r=>`<tr>
+      <th scope="row">${esc(r.title)}</th>
+      <td data-label="졸업기준">${esc(r.target)}</td>
+      <td data-label="취득">${esc(r.earned)}</td>
+      <td class="verdict ${r.state}">${verdicts[r.state]}</td>
+      <td class="remarks">${r.notes.map(n=>`<p>${esc(n)}</p>`).join("")}
+        ${r.check?`<label class="check"><input type="checkbox" data-check="${r.check}"${r.checked?" checked":""}>${esc(r.checkLabel)}</label>`:""}
+        ${r.courses.length?`<details><summary>반영 과목 ${r.courses.length}개</summary><p>${esc(r.courses.join(", "))}</p></details>`:""}</td>
+    </tr>`;
+    const status={pass:"입력한 기록 기준 합격",fail:"불합격 항목 있음",check:"확인 필요"}[audit.state];
     const required=tracks.map(({group,total,missing})=>
       `<details><summary>${esc(group)} 트랙 필수 표시 과목 · ${total-missing.length}/${total}과목 이수</summary>
         <p>${missing.length?"미이수 · "+esc(missing.join(", ")):"표시된 과목을 모두 이수했습니다."}</p>
         <p>로드맵의 필수 표시에는 선수과목도 포함됩니다. 학번과 이수 방식에 따른 적용 여부를 확인하세요.</p></details>`).join("");
+    const setup=!stats.rule.t || (stats.rule.second && !stats.rule.partner) || stats.rule.mode==="secondary" || !stats.rule.total;
     return `<section class="graduation" aria-labelledby="graduation-heading">
-      <div class="audit-head"><h2 id="graduation-heading">졸업 요건</h2>
-        <strong class="${met?"met":""}">${status}</strong>
-        <span>${count} / ${rows.length}개 항목 충족</span></div>
-      <ul>${lines}</ul>
-      ${needsSetup?'<button class="choose-program">학업 설정에서 전공과 학점 기준 선택하기 →</button>':""}
+      <div class="audit-head"><h2 id="graduation-heading">${audit.certified?"공학인증 졸업 요건":"졸업 요건"}</h2>
+        <strong class="${audit.state}">${status}</strong>
+        <span>합격 ${audit.pass} · 불합격 ${audit.fail} · 확인 필요 ${audit.check}</span></div>
+      ${setup?'<button class="choose-program">학업 설정에서 전공과 학점 기준 선택하기 →</button>':""}
+      ${audit.unknown.length?`<div class="unsorted"><p>세부 영역을 찾지 못한 교양 ${audit.unknown.length}과목입니다. 과목을 눌러 영역을 선택하세요.</p>
+        ${audit.unknown.map(n=>`<button type="button" data-sort="${esc(n)}">${esc(n)}</button>`).join("")}</div>`:""}
+      <table>
+        <thead><tr><th scope="col">구분</th><th scope="col">졸업기준</th><th scope="col">취득학점</th><th scope="col">판정</th><th scope="col">비고</th></tr></thead>
+        <tbody>${audit.rows.map(row).join("")}</tbody>
+        <tbody class="overall">${audit.summary.map(row).join("")}</tbody>
+      </table>
       ${required}
       ${Planner.cautions(stats.rule.t,stats.rule.partner).map(n=>`<p>${esc(n)}</p>`).join("")}
-      <p>이수한 과목만 반영합니다. 전공 필수, 교양 세부 영역, 영어강의, 인증 및 재학 여부는
-        <a href="https://hisnet.handong.edu/" target="_blank" rel="noopener">HISNet</a>의 졸업관리 → 졸업기준보기에서 확인하세요.</p>
+      <p>입력한 이수 기록과 2026년 2월 졸업심사기준표로 계산한 예상 결과입니다. 계획 과목은 포함하지 않습니다. 편입생·외국인 학생 등은 기준이 다릅니다. 최종 판정은
+        <a href="https://hisnet.handong.edu/" target="_blank" rel="noopener">HISNet</a>의 졸업관리에서 확인하세요.</p>
     </section>`;
   }
+  $("degree-summary").addEventListener("click",e=>{
+    const button=e.target.closest("[data-sort]");
+    if(button) openCourse(button.dataset.sort);
+  });
+  $("degree-summary").addEventListener("change",async e=>{
+    const box=e.target.closest("[data-check]");
+    if(!box) return;
+    const id=box.dataset.check, audit={...user.profile.targets.audit};
+    if(box.checked) audit[id]=true; else delete audit[id];
+    box.disabled=true;
+    try{
+      await save({targets:{...user.profile.targets,audit}},{close(){}},"졸업 요건을 저장했습니다.");
+      $("degree-summary").querySelector(`[data-check="${id}"]`)?.focus();
+    }catch(error){
+      box.checked=!box.checked;
+      box.disabled=false;
+      toast(StudentStore.message(error));
+    }
+  });
 
   function dashboard(key){
     const p=user.profile;
@@ -396,10 +445,10 @@ const Account = (() => {
     const warning=stats.total.target && gap>stats.total.after?
       `<p>계획을 모두 이수해도 영역별 최소 학점을 채우려면 ${gap}학점이 더 필요합니다.</p>`:"";
     $("degree-summary").innerHTML=plan?general+secondary+warning:graduationPanel(stats);
-    const choose=$("degree-summary").querySelector("button");
+    const choose=$("degree-summary").querySelector(".choose-program");
     if(choose) choose.onclick=()=>openSettings();
     $("calculation").textContent=(rule.mode==="manual"?"직접 설정한 목표입니다. ":p.admissionYear<2015?"140학점 체제 기준입니다. 실무 영역과 130학점 전환 여부를 확인하세요. ":"학교의 공통 학점 기준입니다. ")+
-      (plan?"영어강의·교양 세부 영역·공학인증 등은 HISNet 졸업기준을 확인하세요.":"계획·F·NP는 이수 학점에서, P·NP·성적 미입력은 평점에서 제외합니다.");
+      (plan?"교양 세부 영역·영어강의·전공필수 판정은 수강 기록·성적의 졸업 요건에서 확인하세요.":"계획·F·NP는 이수 학점에서, P·NP·성적 미입력은 평점에서 제외합니다.");
     $("open-import").hidden=plan;
     $("list-title").textContent=plan?"학기별 추천과 수강 계획":"학기별 성적";
     $("other-page").href=plan?"#records":"#plan";

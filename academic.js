@@ -22,7 +22,7 @@ const Academic = (() => {
     if(!validSchool(p.admissionYear,p.semesters)) throw new Error("입학년도와 이수 학기 수를 확인하세요.");
     if((p.major==="" ? p.track!==null : !m || !Number.isInteger(p.track) || !m.tracks[p.track])
       || !okNumber(p.total,500) || !p.targets || typeof p.targets!=="object" || Array.isArray(p.targets)
-      || !Object.entries(p.targets).every(([k,v])=>k==="degree" || (areas.has(k)&&okNumber(v,500)))
+      || !Object.entries(p.targets).every(([k,v])=>k==="degree" || (k==="audit" && Graduation.validChecks(v)) || (areas.has(k)&&okNumber(v,500)))
       || !Planner.validDegree(p)
       || !Number.isInteger(p.version) || p.version<1
       || !Array.isArray(p.courses) || p.courses.length>500)
@@ -35,6 +35,8 @@ const Academic = (() => {
         || !["done","planned"].includes(c.status) || typeof c.grade!=="string"
         || (c.grade && (c.status!=="done" || ![...Object.keys(grades),"P","NP"].includes(c.grade))))
         throw new Error("과목명, 학점, 학기와 성적을 확인하세요.");
+      if((c.category!==undefined || c.english!==undefined || c.design!==undefined) && !Graduation.validExtras(c))
+        throw new Error("교양 세부 영역과 설계학점을 확인하세요. 설계학점은 과목 학점보다 클 수 없습니다.");
       const key=c.name.normalize("NFC").toLowerCase().replace(/\s+/g,"");
       if(seen.has(key)) throw new Error("이미 추가한 과목입니다.");
       seen.add(key);

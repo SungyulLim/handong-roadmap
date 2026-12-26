@@ -188,6 +188,12 @@ const Transcript = (() => {
       keys.add(key);
       const idx=courses.findIndex(c=>Planner.key(c.name)===key);
       const course={name,credits:+row.credits,grade:row.grade,area:row.area,term:+row.term,status:"done"};
+      // 사진에 없는 졸업심사 정보는 이수 구분이 같을 때 기존 기록에서 이어받는다.
+      const old=courses[idx];
+      if(old?.area===course.area){
+        for(const k of ["category","english"]) if(old[k]) course[k]=old[k];
+        if(old.design && old.design<=course.credits) course.design=old.design;
+      }
       if(idx<0) courses.push(course);
       else {courses[idx]=course;updated++}
     }

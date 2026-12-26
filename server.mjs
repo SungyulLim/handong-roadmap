@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 const port = Number(process.env.PORT || 8000);
 const files = new Map([
   ['/index.html','text/html'], ['/style.css','text/css'], ['/mark.svg','image/svg+xml'],
-  ...['data','planner','app','account','firebase-client','academic','transcript','importer'].map(n=>['/'+n+'.js','text/javascript'])
+  ...['data','curriculum','graduation','planner','app','account','firebase-client','academic','transcript','importer'].map(n=>['/'+n+'.js','text/javascript'])
 ]);
 for(const entry of ["tesseract.min.js","worker.min.js","tesseract-core-lstm.wasm.js","tesseract-core-simd-lstm.wasm.js","eng.traineddata.gz","kor.traineddata.gz"]){
   files.set("/ocr/"+entry,entry.endsWith(".gz")?"application/gzip":"text/javascript");
