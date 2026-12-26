@@ -340,6 +340,34 @@ const Account = (() => {
     if(button) openCourse(user.profile.courses[button.dataset.edit].name);
   };
 
+  function graduationPanel(stats){
+    const {rows,met,needsSetup,tracks}=Planner.graduation(stats);
+    const manual=stats.rule.mode==="manual";
+    const subject=manual?"직접 설정한 목표":"학점 요건";
+    const status=met?subject+" 충족":rows.some(r=>r.known && !r.met)?subject+" 미충족":"학업 설정 필요";
+    const known=rows.filter(r=>r.known);
+    const count=known.filter(r=>r.met).length;
+    const lines=rows.map(r=>{
+      const value=r.known?r.earned+" / "+r.target+"학점":r.target?"목표 "+r.target+"학점":"기준 미설정";
+      const result=!r.known?"설정 필요":r.met?"충족":r.left+"학점 부족";
+      return `<li><b>${esc(r.title)}</b><span>${value}</span><strong class="${r.met?"met":""}">${result}</strong></li>`;
+    }).join("");
+    const required=tracks.map(({group,total,missing})=>
+      `<details><summary>${esc(group)} 트랙 필수 표시 과목 · ${total-missing.length}/${total}과목 이수</summary>
+        <p>${missing.length?"미이수 · "+esc(missing.join(", ")):"표시된 과목을 모두 이수했습니다."}</p>
+        <p>로드맵의 필수 표시에는 선수과목도 포함됩니다. 학번과 이수 방식에 따른 적용 여부를 확인하세요.</p></details>`).join("");
+    return `<section class="graduation" aria-labelledby="graduation-heading">
+      <div class="audit-head"><h2 id="graduation-heading">졸업 요건</h2>
+        <strong class="${met?"met":""}">${status}</strong>
+        <span>${count} / ${rows.length}개 항목 충족</span></div>
+      <ul>${lines}</ul>
+      ${needsSetup?'<button class="choose-program">학업 설정에서 전공과 학점 기준 선택하기 →</button>':""}
+      ${required}
+      <p>이수한 과목만 반영합니다. 전공 필수, 교양 세부 영역, 영어강의, 인증 및 재학 여부는
+        <a href="https://hisnet.handong.edu/" target="_blank" rel="noopener">HISNet</a>의 졸업관리 → 졸업기준보기에서 확인하세요.</p>
+    </section>`;
+  }
+
   function dashboard(key){
     const p=user.profile;
     const plan=key==="plan";
@@ -366,7 +394,7 @@ const Account = (() => {
     const gap=stats.general.after+stats.first.after+(partner?stats.second.after:0);
     const warning=stats.total.target && gap>stats.total.after?
       `<p>계획을 모두 이수해도 영역별 최소 학점을 채우려면 ${gap}학점이 더 필요합니다.</p>`:"";
-    $("degree-summary").innerHTML=general+secondary+warning;
+    $("degree-summary").innerHTML=plan?general+secondary+warning:graduationPanel(stats);
     const choose=$("degree-summary").querySelector("button");
     if(choose) choose.onclick=()=>openSettings();
     $("calculation").textContent=(rule.mode==="manual"?"직접 설정한 목표입니다. ":p.admissionYear<2015?"140학점 체제 기준입니다. 실무 영역과 130학점 전환 여부를 확인하세요. ":"학교의 공통 학점 기준입니다. ")+
@@ -386,25 +414,29 @@ const Account = (() => {
         !suggestions.length?'현재 트랙에서 더 추천할 과목이 없습니다. 졸업 요건은 별도로 확인하세요.':
         '이수·계획 과목을 뺀 트랙 추천입니다. 과목을 눌러 이수 구분과 학점을 확인한 뒤 계획에 담으세요.';
       const notes=[t,partner].filter(x=>x?.note).map(x=>'<p>'+esc(x.note)+'</p>').join("");
-      guide.innerHTML='<p>'+hint+'</p>'+(t?'<p>필수 표시는 원본 로드맵 기준입니다. 실제 개설 학기와 선수과목을 확인하세요.</p>':"")+
+      const priorities=new Map(suggestions.filter(r=>r.priority).map(r=>[r.group,r.year]));
+      const focus=[...priorities].map(([group,year])=>
+        `<p class="focus-note"><strong>${esc(group)} · ${year}학년 과목 우선 추천</strong>이수한 전공 과목이 로드맵의 ${year-1}학년 과정까지 있어요. ${year}학년 과목을 1·2학기에 맞춰 먼저 보여 드립니다.</p>`).join("");
+      guide.innerHTML=focus+'<p>'+hint+'</p>'+(t?'<p>필수 표시는 원본 로드맵 기준입니다. 실제 개설 학기와 선수과목을 확인하세요.</p>':"")+
         (notes?'<details><summary>트랙 이수 시 유의사항</summary>'+notes+'</details>':"")+
         (!completed.length?'<a href="#records" class="text-link">지금까지 들은 과목 등록하기</a>':"");
     }
     function suggested(term){
-      const visible=[], earlier=[];
+      const visible=[], earlier=[], advanced=[];
       suggestions.forEach((r,i)=>{
         if(r.term!==term) return;
-        const tags=[partner?r.group:"",r.must?"필수":"",r.retry?"재수강":"",r.moved?"이전 학기 · 개설 확인":"",!term?r.source:""].filter(Boolean);
+        const tags=[partner?r.group:"",r.must?"필수":"",r.retry?"재수강":"",r.priority?r.source+" · 우선 추천":r.moved?r.source+" · 개설 확인":"",!term?r.source:""].filter(Boolean);
         const names=r.retry?[r.retry.name]:r.names;
         if(r.blocked.length){
           visible.push('<div class="proposal"><b>'+esc(r.name)+'</b><small>먼저 이수 · '+esc(r.blocked.join(", "))+'</small></div>');
           return;
         }
-        const dest=term && r.moved && !r.must && !r.retry?earlier:visible;
+        const dest=r.advanced?advanced:term && r.moved && !r.priority && !r.must && !r.retry?earlier:visible;
         dest.push('<div class="proposal">'+(tags.length?'<small>'+esc(tags.join(" · "))+'</small>':"")+
           names.map((name,j)=>`<button data-pick="${i}" data-choice="${j}"><span>${esc(name)}</span><b aria-hidden="true">＋</b></button>`).join('<small>또는</small>')+'</div>');
       });
-      const extra=earlier.length?'<details><summary>지난 학기 미이수 과목 '+earlier.length+'개</summary>'+earlier.join("")+'</details>':"";
+      const folded=(label,list)=>list.length?'<details><summary>'+label+' '+list.length+'개</summary>'+list.join("")+'</details>':"";
+      const extra=folded("상위 학년 선택 과목",advanced)+folded("지난 학기 미이수 과목",earlier);
       const title=term?"추천 과목":"개설 학기·선수과목 확인";
       return visible.length || extra?'<div class="proposals"><strong>'+title+'</strong>'+visible.join("")+extra+'</div>':"";
     }

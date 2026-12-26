@@ -87,6 +87,63 @@ const Planner = (() => {
 
   const key=name=>name.normalize("NFC").toLowerCase().replace(/\s+/g,"").replace(/데이타/g,"데이터").replace(/알고리듬/g,"알고리즘");
   const alternatives=name=>name.split(/\s+또는\s+/);
+  function graduation(stats){
+    const {rule,completed,total,general,first,second}=stats;
+    const {t,partner}=rule;
+    const rows=[];
+    function add(title,item,configured=true){
+      const known=!!item.target && configured;
+      rows.push({...item,title,known,met:known && item.left===0});
+    }
+    add("총 이수",total);
+    add(rule.mode!=="manual" && rule.total===140?"일반기초교양":"교양",general);
+    if(rule.mode==="secondary") add("1전공",{target:0},false);
+    const title=rule.mode==="secondary"?"2전공":rule.second?"1전공":"전공";
+    add(title+(t?" · "+t.group:""),first,!!t && t.group!=="특화 프로그램");
+    if(rule.second) add("2전공"+(partner?" · "+partner.group:""),second,!!partner);
+
+    const needsSetup=rows.some(row=>!row.known);
+    const met=rows.every(row=>row.met);
+    // 트랙의 별표에는 필수선수 등도 포함되므로 학점 판정과 구분해 안내한다.
+    const passed=new Set(completed.map(c=>key(c.name)));
+    const tracks=[];
+    for(const track of [t,partner].filter(Boolean)){
+      const required=new Map();
+      for(const [,list] of [...track.years.flatMap(y=>y.rows),...(track.extra||[])]){
+        for(const raw of list.split("|")){
+          if(!raw.endsWith("*")) continue;
+          const name=raw.slice(0,-1).trim();
+          required.set(key(name),name);
+        }
+      }
+      const missing=[...required.values()].filter(name=>!alternatives(name).some(n=>passed.has(key(n))));
+      if(required.size) tracks.push({group:track.group,total:required.size,missing});
+    }
+    return {rows,needsSetup,met,tracks};
+  }
+
+  // 수강한 시점이 아니라 트랙에 적힌 권장 학년을 기준으로 전공별 진도를 구한다.
+  function nextLevel(track,completed){
+    const passed=new Set(completed.filter(c=>c.area===track.area).map(c=>key(c.name)));
+    const matched=new Set();
+    let latest=0;
+    for(const {y,rows} of track.years){
+      if(!/^[1-4]$/.test(y)) continue;
+      for(const [,list] of rows){
+        for(const raw of list.split("|")){
+          for(const name of alternatives(raw.replace(/\*$/,""))){
+            const k=key(name);
+            if(passed.has(k) && !matched.has(k)){
+              matched.add(k);
+              latest=Math.max(latest,+y);
+            }
+          }
+        }
+      }
+    }
+    return latest?latest+1:0;
+  }
+
   function recommend(p,stats=progress(p)){
     const {rule,plans,completed}=stats;
     const used=new Set([...completed,...plans].flatMap(c=>alternatives(c.name).map(key)));
@@ -96,6 +153,7 @@ const Planner = (() => {
     const results=[];
     for(const [t,gap] of [[rule.t,stats.first],[rule.partner,stats.second]]){
       if(!t) continue;
+      const level=nextLevel(t,completed);
       const rows=new Map();
       function collect(list,term,source){
         for(const raw of list.split("|").filter(Boolean)){
@@ -109,10 +167,12 @@ const Planner = (() => {
           let when=term;
           if(when && when<next) when+=4*Math.ceil((next-when)/4);
           if(when>end) when=0;
-          const score=when===0?1000:when+(term<next?0.25:0);
+          const year=Math.ceil(term/4);
+          const priority=!!when && year===level && year<Math.ceil(when/4);
+          const score=when===0?1000:when+(priority?-0.25:term<next?0.25:0);
           const old=rows.get(key(name));
           if(old && old.score<=score){old.must ||= must;continue}
-          rows.set(key(name),{name,names,area:t.area,group:t.group,term:when,source,score,
+          rows.set(key(name),{name,names,area:t.area,group:t.group,term:when,source,score,year,priority,
             moved:!!term && term<next,must:must||!!old?.must,retry});
         }
       }
@@ -130,12 +190,19 @@ const Planner = (() => {
         const prior=t.requires?.[row.name]||[];
         row.blocked=prior.filter(name=>!completed.some(c=>key(c.name)===key(name))
           && !plans.some(c=>key(c.name)===key(name) && c.term>0 && c.term<row.term));
-        if(row.blocked.length) row.term=0;
+        if(row.blocked.length){row.term=0;row.priority=false}
         keys.forEach(k=>used.add(k));
         results.push(row);
       }
     }
-    return results.sort((a,b)=>Number(b.must)-Number(a.must)||Number(!!b.retry)-Number(!!a.retry)||Number(a.moved)-Number(b.moved));
+    // 우선 추천이 실제로 있는 학기에만 같은 전공의 상위 학년 선택 과목을 접어 둔다.
+    const focus=new Map(results.filter(r=>r.priority).map(r=>[r.area+"/"+r.term,r.year]));
+    for(const r of results){
+      const level=focus.get(r.area+"/"+r.term);
+      r.advanced=!!level && r.year>level && !r.must && !r.retry;
+    }
+    return results.sort((a,b)=>Number(b.must)-Number(a.must)||Number(!!b.retry)-Number(!!a.retry)
+      ||Number(b.priority)-Number(a.priority)||Number(a.advanced)-Number(b.advanced)||Number(a.moved)-Number(b.moved));
   }
-  return {programs,find,selected,base,choices,partners,requirements,validDegree,progress,recommend,key};
+  return {programs,find,selected,base,choices,partners,requirements,validDegree,progress,graduation,recommend,key};
 })();
