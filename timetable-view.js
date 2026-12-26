@@ -56,10 +56,10 @@ const TimetableView = (() => {
       const box=$("tt-result");
       if(!result){box.innerHTML="";return}
       const {added,data}=result;
-      const setup=!Planner.selected(profile())?'<button type="button" class="text-link" id="tt-profile">학업 설정에서 전공을 선택하면 전공 과목도 추천합니다</button>':"";
+      const setup=!Planner.selected(profile())?'<button type="button" class="text-link" id="tt-profile">학업 설정에서 트랙을 선택하면 트랙 추천 과목으로 만듭니다</button>':"";
       box.innerHTML=`<section class="tt-reason"><div><h2>${added.length?added.length+"과목을 추천해 담았어요":"더 추천할 과목이 없어요"}</h2>
           ${undo?'<button type="button" id="tt-undo">추천 취소</button>':""}<button type="button" id="tt-dismiss">닫기</button></div>
-        <p>다음 학기를 ${data.index}번째 학기(${data.year<=4?data.year+"학년 "+data.half+"학기":"초과 학기"})로 보고, 이수하지 않은 과목 중에서 골랐습니다.</p>
+        <p>다음 학기를 ${data.index}번째 학기(${data.year<=4?data.year+"학년 "+data.half+"학기":"초과 학기"})로 보고, ${data.tracks.length?esc(data.tracks.join(", "))+" 트랙의 추천 과목 중 이수하지 않은 과목부터 담았습니다.":"이수하지 않은 과목 중에서 골랐습니다."}</p>
         ${added.length?`<details><summary>추천 이유 보기</summary><ul>${added.map(s=>`<li><strong>${esc(s.course.name)}</strong><span>${s.course.credits}학점</span><small>${esc(data.reasons.get(s.course.code)||"")}</small></li>`).join("")}</ul></details>`
           :"<p>이미 목표 학점을 채웠거나, 빈 시간에 넣을 수 있는 과목이 없습니다. 목표 학점을 늘리거나 과목을 빼고 다시 눌러 보세요.</p>"}
         ${data.askEnglish?"<p>영어1은 배치고사 결과에 따라 달라 추천에서 뺐습니다. 해당하는 과목을 직접 추가하세요.</p>":""}

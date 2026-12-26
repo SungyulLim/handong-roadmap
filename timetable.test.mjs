@@ -66,7 +66,7 @@ test("다음 학기 계획과 재수강을 먼저 넣고 이후 학기 계획은
     course("음악의 이해","general",3,{status:"planned",grade:"",term:9}),course("알고리듬분석",cs,3,{status:"planned",grade:"",term:13})]}));
   const names=picked(r);
   assert(names.includes("음악의 이해") && names.includes("운영체제") && !names.includes("알고리듬분석"));
-  assert.equal(r.reasons.get("ECE30021"),"재수강");
+  assert.match(r.reasons.get("ECE30021"),/^재수강/);
 });
 test("모든 트랙과 학기에서 겹침과 학점 초과가 없음",()=>{
   for(const t of P.programs) for(const semesters of [0,3,6]){
@@ -75,4 +75,24 @@ test("모든 트랙과 학기에서 겹침과 학점 초과가 없음",()=>{
     assert(r.items.length && r.load<=18,t.code);
     all.forEach((a,i)=>all.slice(i+1).forEach(b=>assert(!T.overlap(a.blocks,b.blocks),t.code)));
   }
+});
+test("트랙 추천 과목을 먼저 담고 트랙마다 결과가 다름",()=>{
+  const at=(code,patch={})=>{const [major,n]=code.split("-");return T.recommend(profile({major,track:n-1,targets:{degree:{mode:"standard",second:""}},...patch}),[],18)};
+  const names=code=>new Set(P.find(code).years.flatMap(y=>y.rows).flatMap(r=>r[1].split("|")).map(n=>P.key(n.replace(/\*$/,""))));
+  const cloud=at("csee-4",{courses:basics}), own=names("csee-4");
+  const load=cloud.items.map(i=>T.sections.get(i.id).course).filter(c=>own.has(P.key(c.name))).reduce((n,c)=>n+c.credits,0);
+  assert(load>=12,"트랙 과목 "+load+"학점");
+  assert.match(cloud.reasons.get("ECE30021"),/^컴퓨터공학 트랙 추천 · 3학년 1학기 · 전공필수$/);
+  assert.notDeepEqual(picked(at("csee-1")),picked(at("csee-3")));
+});
+test("복수전공은 두 트랙에서 함께 담음",()=>{
+  const r=T.recommend(profile({courses:basics,targets:{degree:{mode:"standard",second:"biz-1"}}}));
+  const reasons=r.items.map(i=>r.reasons.get(T.sections.get(i.id).course.code)).join();
+  assert.match(reasons,/컴퓨터공학 트랙/);
+  assert.match(reasons,/경영학 트랙/);
+  assert.equal(r.tracks.length,2);
+});
+test("트랙의 추천 교양을 다른 교양보다 먼저 담음",()=>{
+  const r=T.recommend(profile({semesters:0,major:"mech",track:0,targets:{degree:{mode:"standard",second:""}}}));
+  assert([...r.reasons.values()].some(x=>x.endsWith("트랙 추천 교양")));
 });
