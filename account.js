@@ -64,7 +64,7 @@ const Account = (() => {
         return;
       }
       const modern=year()>=2015;
-      const base=Planner.base(year());
+      const base=Planner.base(year(),rule);
       f.total.value=base.total;
       f.general.value=base.general;
       f.target.value=rule.credits||"";
@@ -74,12 +74,12 @@ const Account = (() => {
       let hint="";
       if(!modern) hint="14학번까지는 140학점 기준입니다. 130학점 전환자와 실무 영역은 별도 확인하세요.";
       else if(rule.mode==="secondary") hint="2전공 기준입니다. 1전공과 함께 보려면 1전공을 먼저 선택하세요.";
-      else if(t?.major==="ai" && t.track>0) hint="AI융합·데이터사이언스의 1전공 허용 여부는 학부에서 확인하세요.";
       else if(rule.mode==="program") hint="특화 프로그램은 학위 전공 학점을 자동 적용하지 않습니다.";
-      else if(rule.mode==="solo" && rule.credits===60) hint="공학교육인증의 세부 이수 요건을 별도로 확인하세요.";
+      else if(rule.mode==="solo" && rule.credits===60) hint="공학교육인증 기준 교양 학점입니다. 전문교양·수학·기초과학의 세부 요건은 별도로 확인하세요.";
       else if(t?.area==="csee:컴퓨터공학" && year()>=2017 && rule.mode!=="paired")
         hint="전자공학 2전공자는 이수 방식에서 33 + 33을 선택할 수 있어요.";
-      box.innerHTML='<b>'+year()+'학번 · 졸업 '+f.total.value+'학점</b><span>'+detail.join(" · ")+'학점</span>'+(hint?'<small>'+hint+'</small>':"");
+      const notes=[hint,...Planner.cautions(t,Planner.find(second.value))].filter(Boolean);
+      box.innerHTML='<b>'+year()+'학번 · 졸업 '+f.total.value+'학점</b><span>'+detail.join(" · ")+'학점</span>'+notes.map(n=>'<small>'+esc(n)+'</small>').join("");
     }
     function updateSecond(code,profile){
       const list=Planner.partners(year(),selected(),mode.value);
@@ -363,6 +363,7 @@ const Account = (() => {
       <ul>${lines}</ul>
       ${needsSetup?'<button class="choose-program">학업 설정에서 전공과 학점 기준 선택하기 →</button>':""}
       ${required}
+      ${Planner.cautions(stats.rule.t,stats.rule.partner).map(n=>`<p>${esc(n)}</p>`).join("")}
       <p>이수한 과목만 반영합니다. 전공 필수, 교양 세부 영역, 영어강의, 인증 및 재학 여부는
         <a href="https://hisnet.handong.edu/" target="_blank" rel="noopener">HISNet</a>의 졸업관리 → 졸업기준보기에서 확인하세요.</p>
     </section>`;
