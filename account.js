@@ -253,6 +253,7 @@ const Account = (() => {
   };
   function clearSession(){
     user=null;next=null;loginError="";
+    opened.clear();
     header();navigate("#top");
   }
   $("logout").onclick=async()=>{
@@ -285,6 +286,8 @@ const Account = (() => {
   };
 
   let suggestions=[];
+  // 수강 기록에서 펼친 학기. 과목을 저장해 목록을 다시 그려도 펼친 상태를 유지한다.
+  const opened=new Set();
   function openCourse(name="",area="",term=0,status="done"){
     const p=user.profile;
     editing=p.courses.findIndex(c=>normalize(c.name)===normalize(name));
@@ -336,6 +339,7 @@ const Account = (() => {
       if(f.english.checked) course.english=true;
       if(failed(course) && +f.retryTerm.value) course.retryTerm=+f.retryTerm.value;
       courses[editing<0?courses.length:editing]=course;
+      if(status==="done") opened.add(course.term);
       await save({courses},$("editor"),status==="done"?"수강 기록을 저장했습니다.":"수강 계획을 저장했습니다.");
     });
   };
@@ -343,7 +347,24 @@ const Account = (() => {
     if(editing<0 || !confirm("이 과목을 기록에서 삭제할까요?")) return;
     submit(editor,()=>save({courses:user.profile.courses.filter((_,i)=>i!==editing)},$("editor"),"과목을 삭제했습니다."));
   };
+  const semesters=()=>[...$("entries").querySelectorAll(".semester")];
+  function updateToggleAll(){
+    const button=$("entries").querySelector(".toggle-all");
+    if(button) button.textContent=semesters().every(d=>d.open)?"모두 접기":"모두 펼치기";
+  }
+  // toggle 이벤트는 버블링되지 않아 캡처 단계에서 받는다.
+  $("entries").addEventListener("toggle",e=>{
+    if(!e.target.matches(".semester")) return;
+    const term=+e.target.dataset.semester;
+    if(e.target.open) opened.add(term); else opened.delete(term);
+    updateToggleAll();
+  },true);
   $("entries").onclick=e=>{
+    if(e.target.closest(".toggle-all")){
+      const list=semesters(), open=!list.every(d=>d.open);
+      list.forEach(d=>{d.open=open});
+      return;
+    }
     const pick=e.target.closest("[data-pick]");
     if(pick){
       const row=suggestions[+pick.dataset.pick];
@@ -498,11 +519,17 @@ const Account = (() => {
       const picks=plan?suggested(term):"";
       if(!list.length && !picks && (!plan || term%2===0 || term<next)) return "";
       const load=sum(list.filter(c=>!failed(c)));
-      if(!plan) return `<h3>${terms[term]} · ${load}학점<small>평균 ${average(list).value} / 4.5</small></h3>`+list.map(entry).join("");
+      if(!plan) return `<details class="semester" data-semester="${term}"${opened.has(term)?" open":""}>
+        <summary><h3>${terms[term]}</h3><span>${list.length}과목 · ${load}학점</span><b>평균 ${average(list).value} / 4.5</b></summary>
+        ${list.map(entry).join("")}</details>`;
       const done=sum(completed.filter(c=>c.term===term));
       return `<section class="slot${term===next?" upcoming":""}"><h3>${terms[term]}${term===next?" · 다음 학기":""}<small>${done?"이수 "+done+" · ":""}계획 ${load}학점</small></h3>
         ${list.map(entry).join("")}${picks}<button class="slot-add" data-term="${term}" aria-label="${terms[term]} 계획 추가">+ 계획 추가</button></section>`;
     }).join("") || '<p class="empty">아직 수강 기록이 없어요. 과목을 직접 추가하거나 전공 로드맵에서 선택하세요.</p>';
+    if(!plan && semesters().length>1){
+      $("entries").insertAdjacentHTML("afterbegin",'<button type="button" class="toggle-all"></button>');
+      updateToggleAll();
+    }
   }
   async function init(){
     Roadmap.route();
