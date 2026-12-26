@@ -27,6 +27,23 @@ const TimetableView = (() => {
       try{await task()}catch(e){toast(StudentStore.message(e))}
       finally{busy=false;$("schedule").removeAttribute("aria-busy")}
     }
+    const ratingOf=id=>saved().ratings?.[id];
+    // 점수를 잇달아 적어도 빠지지 않도록 앞선 저장이 끝난 뒤 차례로 저장한다.
+    let queue=Promise.resolve();
+    function rate(input){
+      const id=input.dataset.rate, text=input.value.trim(), n=Number(text);
+      if(text && !T.score(n)){toast("강의평은 0.5~5점으로 입력하세요.");input.value=ratingOf(id)||"";return}
+      queue=queue.then(async()=>{
+        while(busy) await new Promise(r=>setTimeout(r,50));
+        if(!profile()) return;
+        await run(async()=>{
+          const ratings={...saved().ratings};
+          if(text) ratings[id]=n; else delete ratings[id];
+          if(Object.keys(ratings).length>T.MAX_RATINGS) throw new Error("강의평은 "+T.MAX_RATINGS+"개까지 저장할 수 있습니다.");
+          await store({...saved(),ratings},text?"강의평을 저장했습니다.":"강의평을 지웠습니다.");
+        });
+      });
+    }
     const forget=()=>{result=undo=null};
 
     /* ---------- 시간표 ---------- */
@@ -56,11 +73,23 @@ const TimetableView = (() => {
       const box=$("tt-result");
       if(!result){box.innerHTML="";return}
       const {added,data}=result;
+      const termText=n=>Math.ceil(n/2)+"학년 "+(n%2?1:2)+"학기";
+      const pace=data.progress.map(x=>{
+        const basis=x.matched?"이수 기록 "+x.matched+"과목 일치":"일치하는 이수 기록 없음";
+        const detail=x.last!==x.through?" · 앞서 들은 한 과목은 진도에서 제외":"";
+        return `<p><strong>${esc(x.name)} · ${x.goal}학기(${termText(x.goal)}) 우선</strong><br>${esc(x.track)} · ${basis}${detail}</p>`;
+      }).join("");
+      const {major,general,extra}=data.counts;
+      const balanced=major>=4 && major<=5 && general>=2 && general<=3;
+      const split=`<p class="tt-mix">전공 ${major}과목 · 교양 ${general}과목${extra?" · 별도 "+extra+"과목":""}</p>`;
       const setup=!Planner.selected(profile())?'<button type="button" class="text-link" id="tt-profile">학업 설정에서 트랙을 선택하면 트랙 추천 과목으로 만듭니다</button>':"";
       box.innerHTML=`<section class="tt-reason"><div><h2>${added.length?added.length+"과목을 추천해 담았어요":"더 추천할 과목이 없어요"}</h2>
           ${undo?'<button type="button" id="tt-undo">추천 취소</button>':""}<button type="button" id="tt-dismiss">닫기</button></div>
-        <p>다음 학기를 ${data.index}번째 학기(${data.year<=4?data.year+"학년 "+data.half+"학기":"초과 학기"})로 보고, ${data.tracks.length?esc(data.tracks.join(", "))+" 트랙의 추천 과목 중 이수하지 않은 과목부터 담았습니다.":"이수하지 않은 과목 중에서 골랐습니다."}</p>
-        ${added.length?`<details><summary>추천 이유 보기</summary><ul>${added.map(s=>`<li><strong>${esc(s.course.name)}</strong><span>${s.course.credits}학점</span><small>${esc(data.reasons.get(s.course.code)||"")}</small></li>`).join("")}</ul></details>`
+        ${split}
+        <p>다음 학기는 ${data.index}번째 학기입니다. 기존 과목을 포함해 목표 ${data.limit}학점 중 ${data.load}학점을 담았습니다.</p>${pace}
+        ${!balanced && added.length?"<p>남은 졸업 요건과 개설 분반, 시간 및 학점 제한에 맞춰 과목 수를 조정했습니다.</p>":""}
+        ${extra?"<p>채플·공동체리더십훈련과 기타 과목은 별도로 셉니다. 공동체리더십훈련은 목표 학점에서 제외합니다.</p>":""}
+        ${added.length?`<details><summary>추천 이유 보기</summary><ul>${added.map(s=>`<li><strong>${esc(s.course.name)}</strong><span>${s.course.credits}학점${ratingOf(s.id)?" · ★ "+ratingOf(s.id):""}</span><small>${esc(data.reasons.get(s.course.code)||"")}</small></li>`).join("")}</ul></details>`
           :"<p>이미 목표 학점을 채웠거나, 빈 시간에 넣을 수 있는 과목이 없습니다. 목표 학점을 늘리거나 과목을 빼고 다시 눌러 보세요.</p>"}
         ${data.askEnglish?"<p>영어1은 배치고사 결과에 따라 달라 추천에서 뺐습니다. 해당하는 과목을 직접 추가하세요.</p>":""}
         ${data.absent.length?`<p>로드맵 과목 중 ${esc(data.absent.join(", "))}은(는) 이번 개설시간표에서 같은 이름을 찾지 못했습니다. 영어 과목명이나 HISNet을 확인하세요.</p>`:""}
@@ -120,7 +149,7 @@ const TimetableView = (() => {
       let n=v.tables.length+1;
       while(v.tables.some(t=>t.name==="시간표 "+n)) n++;
       forget();
-      await store({tables:[...v.tables,blank("시간표 "+n)],active:v.tables.length},"새 시간표를 만들었습니다.");
+      await store({...v,tables:[...v.tables,blank("시간표 "+n)],active:v.tables.length},"새 시간표를 만들었습니다.");
     });
 
     /* ---------- 과목 찾기 ---------- */
@@ -141,13 +170,18 @@ const TimetableView = (() => {
         if(sections.length) list.push({c,sections});
       }
       $("tt-count").textContent=list.length?list.length+"과목"+(list.length>SHOWN?" 중 "+SHOWN+"과목만 표시합니다. 과목명을 입력해 좁혀 보세요.":""):"검색 결과가 없습니다.";
+      // 다시 그려도 입력하던 점수 칸과 값을 유지한다.
+      const typing=document.activeElement?.dataset?.rate, draft=typing && document.activeElement.value;
       $("tt-options").innerHTML=list.slice(0,SHOWN).map(({c,sections})=>`<section><h3>${esc(c.name)}</h3>
         <p>${esc([c.code,c.credits+"학점",c.dept,c.area].filter(Boolean).join(" · "))}</p>${sections.map(({s,clash})=>{
           const own=items.some(i=>i.id===s.id);
           const state=own?"담음":clash?clash.section?.course===c?"다른 분반 담음":"겹침 · "+clash.name:"추가";
-          return `<button type="button" data-section="${s.id}"${clash?" disabled":""}><span><b>${s.no}분반</b> ${esc(when(s.blocks))}${s.english===100?" · 영어강의":""}</span><em>${esc(state)}</em></button>`;
+          return `<div class="tt-option"><button type="button" data-section="${s.id}"${clash?" disabled":""}><span><b>${s.no}분반</b> ${esc(when(s.blocks))}${s.english===100?" · 영어강의":""}</span><em>${esc(state)}</em></button><input data-rate="${s.id}" type="number" min="0.5" max="5" step="0.01" inputmode="decimal" placeholder="강의평" value="${ratingOf(s.id)||""}" aria-label="${esc(c.name)} ${s.no}분반 강의평 점수"></div>`;
         }).join("")}</section>`).join("");
+      const input=typing && $("tt-options").querySelector(`[data-rate="${typing}"]`);
+      if(input){input.value=draft;input.focus()}
     }
+    $("tt-options").onchange=e=>{if(e.target.dataset.rate) rate(e.target)};
     $("tt-query").oninput=$("tt-area").onchange=$("tt-fit").onchange=options;
     $("tt-add").onclick=()=>{
       if(current().term!==T.term){toast("지난 학기 시간표입니다. 새 시간표를 만들어 주세요.");return}
@@ -202,18 +236,25 @@ const TimetableView = (() => {
       const form=$("tt-item-form");
       form.querySelector(".error").textContent="";
       form.elements.memo.value=x.item.memo||"";
+      form.elements.rating.value=s && ratingOf(s.id)||"";
+      $("tt-rating").hidden=form.elements.rating.disabled=!s;
       $("tt-item").showModal();
     }
     $("tt-grid").onclick=$("tt-loose").onclick=openItem;
     $("tt-item-form").onsubmit=e=>{
       e.preventDefault();
       submit(e.target,()=>{
-        const memo=e.target.elements.memo.value.trim();
-        return change({items:current().items.map((item,i)=>{
+        const memo=e.target.elements.memo.value.trim(), rating=e.target.elements.rating.value;
+        const v=saved(), id=current().items[editing].id, ratings={...v.ratings};
+        if(rating && !T.score(+rating)) throw new Error("강의평은 0.5~5점으로 입력하세요.");
+        if(id){if(rating) ratings[id]=+rating; else delete ratings[id]}
+        if(Object.keys(ratings).length>T.MAX_RATINGS) throw new Error("강의평은 "+T.MAX_RATINGS+"개까지 저장할 수 있습니다.");
+        const items=current().items.map((item,i)=>{
           if(i!==editing) return item;
           const {memo:_,...rest}=item;
           return memo?{...rest,memo}:rest;
-        })},"메모를 저장했습니다.",$("tt-item"));
+        });
+        return store({...v,ratings,tables:v.tables.map((t,i)=>i===v.active?{...t,items}:t)},"저장했습니다.",$("tt-item"));
       });
     };
     $("tt-remove").onclick=()=>submit($("tt-item-form"),()=>{
@@ -244,7 +285,7 @@ const TimetableView = (() => {
       submit($("tt-table-form"),()=>{
         const v=saved();
         forget();
-        return store({tables:v.tables.filter((_,i)=>i!==v.active),active:Math.max(0,v.active-1)},"시간표를 삭제했습니다.",$("tt-table"));
+        return store({...v,tables:v.tables.filter((_,i)=>i!==v.active),active:Math.max(0,v.active-1)},"시간표를 삭제했습니다.",$("tt-table"));
       });
     };
     return {render,clear};

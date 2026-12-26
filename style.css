@@ -427,6 +427,8 @@ label.check input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--b
 .tt-reason h2{font-size:18px;margin-right:auto}
 .tt-reason>div button{font-weight:650;color:var(--blue);white-space:nowrap;padding:4px 0}
 .tt-reason p{margin-top:8px;color:var(--dim)}
+.tt-guide{font-size:13px;color:var(--dim)}
+.tt-reason .tt-mix{color:var(--blue);font-size:16px;font-weight:700}
 .tt-reason .text-link{margin-top:10px;color:var(--blue);display:flex}
 .tt-reason summary{cursor:pointer;margin-top:8px;font-weight:650;color:var(--blue)}
 .tt-reason ul{display:grid;grid-template-columns:1fr 1fr;gap:0 28px;margin-top:10px}
@@ -445,6 +447,8 @@ label.check input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--b
 #tt-options button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:9px 12px;border-radius:9px;font-size:14px}
 #tt-options button:not(:disabled):hover{background:#f2faf7}
 #tt-options button:disabled{cursor:default}
+.tt-option{display:flex;align-items:center;gap:8px}
+.tt-option input{width:76px;height:36px;flex:none;padding:0 8px;font-size:13px;text-align:center}
 #tt-options em{font-style:normal;font-size:13px;font-weight:650;color:var(--blue);text-align:right}
 #tt-options button:disabled em{color:inherit;font-weight:500}
 #tt-custom{margin-top:16px}
@@ -485,3 +489,10 @@ label.check input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--b
  .tt-reason{padding:16px}
  .tt-reason ul,.tt-filter{grid-template-columns:1fr}
 }
+#tt-search>.note{font-size:13px;margin-bottom:12px}
+.tt-option input:focus-visible{outline-offset:-3px}
+.tt-option em{flex:0 1 auto;max-width:45%;min-width:max-content}
+@media(max-width:600px){.tt-option em{min-width:auto;flex:none;max-width:64px}
+ .tt-option input{width:64px;font-size:16px;padding:0 4px}
+ .tt-option input::placeholder{font-size:13px}
+ #tt-options .tt-option button{padding-inline:4px;gap:8px}}

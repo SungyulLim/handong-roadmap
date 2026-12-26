@@ -161,6 +161,30 @@ const Planner = (() => {
     return latest?latest+1:0;
   }
 
+  // 동일 과목과 대체 과목은 첫 권장 학기에 한 번만 센다. 계획과 미이수는 진도를 올리지 않는다.
+  function trackProgress(track,completed){
+    const passed=new Set(completed.filter(c=>c.area===track.area && Academic.passed(c)).map(c=>key(c.name)));
+    const seen=new Set(), hits=Array(9).fill(0);
+    for(const {y,rows} of track.years){
+      if(!/^[1-4]$/.test(y)) continue;
+      for(const [label,list] of rows){
+        if(!/^[12]학기/.test(label)) continue;
+        const at=(+y-1)*2+Number(label[0]);
+        for(const raw of list.split("|").filter(Boolean)){
+          const keys=alternatives(raw.replace(/\*$/,"")).map(key);
+          if(keys.some(k=>passed.has(k) && !seen.has(k))) hits[at]++;
+          keys.forEach(k=>seen.add(k));
+        }
+      }
+    }
+    const terms=hits.map((n,i)=>n?i:0).filter(Boolean);
+    const last=terms.at(-1)||0, prior=terms.at(-2)||0;
+    // 중간 학기를 건너뛰고 상위 과목 하나만 미리 들은 경우 그 한 과목으로 진도를 건너뛰지 않는다.
+    const isolated=prior>=3 && last>prior+1 && hits[last]===1;
+    return {last,through:isolated?prior:last,matched:hits.reduce((a,b)=>a+b,0)};
+  }
+  const lastTerm=(track,completed)=>trackProgress(track,completed).last;
+
   function recommend(p,stats=progress(p)){
     const {rule,plans,completed}=stats;
     const used=new Set([...completed,...plans].flatMap(c=>alternatives(c.name).map(key)));
@@ -221,5 +245,5 @@ const Planner = (() => {
     return results.sort((a,b)=>Number(b.must)-Number(a.must)||Number(!!b.retry)-Number(!!a.retry)
       ||Number(b.priority)-Number(a.priority)||Number(a.advanced)-Number(b.advanced)||Number(a.moved)-Number(b.moved));
   }
-  return {programs,find,selected,base,choices,partners,cautions,requirements,areaOf,validDegree,progress,graduation,recommend,nextLevel,key};
+  return {programs,find,selected,base,choices,partners,cautions,requirements,areaOf,validDegree,progress,graduation,recommend,trackProgress,lastTerm,key};
 })();

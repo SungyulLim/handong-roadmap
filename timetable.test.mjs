@@ -81,7 +81,7 @@ test("트랙 추천 과목을 먼저 담고 트랙마다 결과가 다름",()=>{
   const names=code=>new Set(P.find(code).years.flatMap(y=>y.rows).flatMap(r=>r[1].split("|")).map(n=>P.key(n.replace(/\*$/,""))));
   const cloud=at("csee-4",{courses:basics}), own=names("csee-4");
   const load=cloud.items.map(i=>T.sections.get(i.id).course).filter(c=>own.has(P.key(c.name))).reduce((n,c)=>n+c.credits,0);
-  assert(load>=12,"트랙 과목 "+load+"학점");
+  assert(load>=9,"트랙 과목 "+load+"학점");
   assert.match(cloud.reasons.get("ECE30021"),/^컴퓨터공학 트랙 추천 · 3학년 1학기 · 전공필수$/);
   assert.notDeepEqual(picked(at("csee-1")),picked(at("csee-3")));
 });
@@ -90,9 +90,97 @@ test("복수전공은 두 트랙에서 함께 담음",()=>{
   const reasons=r.items.map(i=>r.reasons.get(T.sections.get(i.id).course.code)).join();
   assert.match(reasons,/컴퓨터공학 트랙/);
   assert.match(reasons,/경영학 트랙/);
-  assert.equal(r.tracks.length,2);
+  assert.equal(r.progress.length,2);
 });
 test("트랙의 추천 교양을 다른 교양보다 먼저 담음",()=>{
   const r=T.recommend(profile({semesters:0,major:"mech",track:0,targets:{degree:{mode:"standard",second:""}}}));
-  assert([...r.reasons.values()].some(x=>x.endsWith("트랙 추천 교양")));
+  assert([...r.reasons.values()].some(x=>x.includes("트랙 추천 교양")));
+});
+test("7학기째여도 전공을 4학기 과정까지 들었으면 5학기 과목부터 담음",()=>{
+  const r=T.recommend(profile({semesters:6,courses:basics})), names=picked(r);
+  assert.deepEqual([r.index,r.progress[0].last,r.progress[0].goal],[7,4,5]);
+  const fifth=["운영체제","알고리듬분석","데이타베이스","객체지향 설계패턴","AI개론"];
+  assert(names.filter(n=>fifth.includes(n)).length>=3,names.join());
+  assert([...r.reasons.values()].filter(x=>x.includes("트랙 추천 · ")).every(x=>x.includes("3학년 1학기")),[...r.reasons.values()].join());
+  assert(!names.includes("빅데이터 분석") && !names.includes("캡스톤디자인2"));
+  // 5학기 과목을 하나 더 들어도 남은 5학기 과목이 7학기 과목보다 먼저다.
+  const more=T.recommend(profile({semesters:6,courses:[...basics,course("운영체제",cs)]}),[],12);
+  const majors=picked(more).filter(n=>["알고리듬분석","데이타베이스","객체지향 설계패턴","AI개론"].includes(n));
+  assert(majors.length>=2,picked(more).join());
+});
+test("강의평이 높은 분반을 고르고 진도 순서는 유지",()=>{
+  const ratings={"ECE30021-01":1,"ECE30021-02":5};
+  const table={tables:[{name:"a",term:"2027-1",items:[]}],active:0,ratings};
+  const at=r=>T.recommend(A.validate(profile({semesters:6,courses:basics,targets:{timetable:{...table,ratings:r}}})));
+  assert(at(ratings).items.some(i=>i.id==="ECE30021-02"));
+  assert(at({"ECE30021-01":5,"ECE30021-02":1}).items.some(i=>i.id==="ECE30021-01"));
+  assert(!picked(at({"AIE42002-01":5})).includes("빅데이터 분석"));
+  for(const bad of [{"ECE30021-01":6},{"ECE30021-01":"5"},{x:3},[]])
+    assert.throws(()=>A.validate(profile({targets:{timetable:{...table,ratings:bad}}})));
+});
+test("전공과 교양을 함께 담고 교양을 다 채웠으면 전공으로 채움",()=>{
+  const split=r=>{
+    const list=r.items.map(i=>T.sections.get(i.id).course).filter(c=>!c.name.startsWith("공동체"));
+    const major=list.filter(c=>r.reasons.get(c.code).includes("트랙 추천 · ")).reduce((n,c)=>n+c.credits,0);
+    return [major,list.reduce((n,c)=>n+c.credits,0)-major];
+  };
+  for(const semesters of [2,4,6]) for(const mode of ["solo","standard"]) for(const limit of [12,18]){
+    const [major,general]=split(T.recommend(profile({semesters,courses:basics.slice(0,semesters+1),targets:{degree:{mode,second:mode==="solo"?"":"biz-1"}}}),[],limit));
+    assert(major>=limit/3 && general>=limit/3,[semesters,mode,limit,major,general].join());
+  }
+  const all=T.recommend(profile({semesters:4,courses:[...basics,...["채플(한국어) 1","채플(한국어) 2","채플(한국어) 3","채플(한국어) 4","채플(한국어) 5","채플(한국어) 6"].map(n=>course(n,"general",0)),
+    ...[1,2,3,4,5,6].map(n=>course("공동체리더십훈련"+n,"general",0.5)),course("한동인성교육","general",1),course("사회봉사1","general",1),course("사회봉사2","general",1),
+    course("성경의 이해","general",2),course("기독교의 이해","general",2),course("기독교 세계관","general",2),course("교회사의 이해"),
+    course("철학개론"),course("사회학개론"),course("통계학"),course("Calculus 1"),course("Calculus 2"),course("이공계 글쓰기"),course("논리와 비판적 사고"),course("고전강독","general",2),
+    course("선형대수학"),course("일반생물학"),course("한국근현대사"),course("교육학개론"),course("환경과 인간")],
+    targets:{degree:{mode:"standard",second:""},audit:{eap:true}}}));
+  assert(split(all)[0]>=15,picked(all).join());
+});
+
+test("7학기 학생의 18·21학점 추천은 두 전공 합계 4~5개, 일반 교양 2~3개를 우선",()=>{
+  for(const [mode,second] of [["solo",""],["standard",""],["standard","biz-1"]]){
+    for(const limit of [18,21]){
+      const p=profile({semesters:6,courses:basics,targets:{degree:{mode,second}}});
+      const r=T.recommend(p,[],limit);
+      const {major,general,extra}=r.counts;
+      assert(major>=4 && major<=5 && general>=2 && general<=3,JSON.stringify({mode,second,limit,major,general}));
+      assert.equal(r.progress[0].goal,5);
+      assert.equal(extra,2);
+      assert.equal(r.items.length,major+general+extra);
+      assert(r.load<=limit);
+      if(second) assert.equal(r.progress[1].goal,1);
+      if(!second){
+        const fifth=picked(r).filter(n=>["운영체제","알고리듬분석","데이타베이스","객체지향 설계패턴","AI개론"].includes(n));
+        assert.equal(fifth.length,major);
+      }
+    }
+  }
+});
+
+test("선이수 한 과목이나 미이수·계획 때문에 5학기 진도를 건너뛰지 않음",()=>{
+  const p=profile({semesters:6,courses:[...basics,course("빅데이터 분석",cs),
+    course("컴퓨터네트워크",cs,3,{grade:"NP"}),course("캡스톤디자인1",cs,2,{status:"planned",grade:"",term:15}),
+    course("머신러닝","general")]});
+  const r=T.recommend(A.validate(p));
+  const {last,through,matched,goal}=r.progress[0];
+  assert.deepEqual([last,through,matched,goal],[7,4,5,5]);
+  assert(picked(r).includes("운영체제") && !picked(r).includes("빅데이터 분석"));
+  const partner=P.find("biz-1");
+  assert.equal(P.trackProgress(partner,p.courses).matched,0);
+});
+
+test("기존 분반과 계획을 과목 수에 포함하고 개인 일정·채플·훈련은 따로 처리",()=>{
+  const p=profile({semesters:6,courses:[...basics,course("데이타베이스",cs,3,{term:13,status:"planned",grade:""})]});
+  const items=[{id:"ECE30021-01"},{name:"회의",days:"토",start:540,end:600}];
+  const r=T.recommend(p,items,18), names=picked(r);
+  assert(!names.includes("운영체제") && names.includes("데이타베이스"));
+  const selected=[...items,...r.items].map(T.resolve);
+  const major=selected.filter(s=>s.section?.course.code.startsWith("ECE")).length;
+  assert.equal(r.counts.major,major);
+  assert(major>=4 && major<=5);
+  assert.equal(r.counts.general,names.filter(n=>!/채플|공동체/.test(n)).length-major+1);
+  assert.equal(r.counts.extra,2);
+  assert.equal(r.progress[0].goal,5);
+  assert(r.load<=18);
+  assert(T.recommend(p,Array.from({length:T.MAX_ITEMS},()=>items[1])).items.length===0);
 });
