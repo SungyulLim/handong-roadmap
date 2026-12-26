@@ -240,6 +240,7 @@
     <label class="check"><input type="checkbox" id="tt-fit">빈 시간에 맞는 과목만</label>
   </div>
   <p id="tt-count" role="status"></p>
+  <p class="note">에브리타임에서 본 강의평 점수를 분반 옆에 적으면 추천할 때 점수가 높은 수업을 먼저 고릅니다. 점수는 내 계정에만 저장됩니다.</p>
   <div id="tt-options"></div>
   <details id="tt-custom"><summary>목록에 없는 일정 직접 추가</summary>
     <form id="tt-form" method="post">
@@ -257,8 +258,9 @@
   <div id="tt-item-info"></div>
   <form id="tt-item-form" method="post">
     <label>메모<input name="memo" maxlength="60" autocomplete="off" placeholder="교수, 강의실 등"></label>
+    <label id="tt-rating">강의평 점수 (5점 만점)<input name="rating" type="number" min="0.5" max="5" step="0.01" inputmode="decimal" placeholder="예: 4.5"></label>
     <p class="error" role="alert"></p>
-    <div class="actions"><button type="button" class="btn secondary" id="tt-remove">시간표에서 빼기</button><button class="btn">메모 저장</button></div>
+    <div class="actions"><button type="button" class="btn secondary" id="tt-remove">시간표에서 빼기</button><button class="btn">저장</button></div>
   </form>
 </dialog>
 <dialog id="tt-table" aria-labelledby="tt-table-h">

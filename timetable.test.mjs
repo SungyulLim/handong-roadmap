@@ -90,9 +90,29 @@ test("복수전공은 두 트랙에서 함께 담음",()=>{
   const reasons=r.items.map(i=>r.reasons.get(T.sections.get(i.id).course.code)).join();
   assert.match(reasons,/컴퓨터공학 트랙/);
   assert.match(reasons,/경영학 트랙/);
-  assert.equal(r.tracks.length,2);
+  assert.equal(r.progress.length,2);
 });
 test("트랙의 추천 교양을 다른 교양보다 먼저 담음",()=>{
   const r=T.recommend(profile({semesters:0,major:"mech",track:0,targets:{degree:{mode:"standard",second:""}}}));
   assert([...r.reasons.values()].some(x=>x.endsWith("트랙 추천 교양")));
+});
+test("7학기째여도 전공을 4학기 과정까지 들었으면 5학기 과목부터 담음",()=>{
+  const r=T.recommend(profile({semesters:6,courses:basics})), names=picked(r);
+  assert.deepEqual([r.index,r.progress[0].last,r.progress[0].goal],[7,4,5]);
+  for(const n of ["운영체제","알고리듬분석","데이타베이스","객체지향 설계패턴","AI개론"]) assert(names.includes(n),n);
+  assert(!names.includes("빅데이터 분석") && !names.includes("캡스톤디자인2"));
+  // 5학기 과목을 하나 더 들어도 남은 5학기 과목이 7학기 과목보다 먼저다.
+  const more=T.recommend(profile({semesters:6,courses:[...basics,course("운영체제",cs)]}),[],12);
+  const majors=picked(more).filter(n=>["알고리듬분석","데이타베이스","객체지향 설계패턴","AI개론"].includes(n));
+  assert(majors.length>=3,picked(more).join());
+});
+test("강의평이 높은 분반을 고르고 진도 순서는 유지",()=>{
+  const ratings={"ECE30021-01":1,"ECE30021-02":5};
+  const table={tables:[{name:"a",term:"2027-1",items:[]}],active:0,ratings};
+  const at=r=>T.recommend(A.validate(profile({semesters:6,courses:basics,targets:{timetable:{...table,ratings:r}}})));
+  assert(at(ratings).items.some(i=>i.id==="ECE30021-02"));
+  assert(at({"ECE30021-01":5,"ECE30021-02":1}).items.some(i=>i.id==="ECE30021-01"));
+  assert(!picked(at({"AIE42002-01":5})).includes("빅데이터 분석"));
+  for(const bad of [{"ECE30021-01":6},{"ECE30021-01":"5"},{x:3},[]])
+    assert.throws(()=>A.validate(profile({targets:{timetable:{...table,ratings:bad}}})));
 });

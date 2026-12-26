@@ -161,6 +161,26 @@ const Planner = (() => {
     return latest?latest+1:0;
   }
 
+  // 트랙에서 이수한 과목 중 가장 높은 권장 학기(1~8). 여러 학기에 적힌 과목은 처음 나온 학기로 본다.
+  function lastTerm(track,completed){
+    const passed=new Set(completed.filter(c=>c.area===track.area).map(c=>key(c.name)));
+    const seen=new Set();
+    let latest=0;
+    for(const {y,rows} of track.years){
+      if(!/^[1-4]$/.test(y)) continue;
+      for(const [label,list] of rows){
+        const at=(+y-1)*2+(/^2학기/.test(label)?2:1);
+        for(const name of list.split("|").flatMap(raw=>alternatives(raw.replace(/\*$/,"")))){
+          const k=key(name);
+          if(!passed.has(k) || seen.has(k)) continue;
+          seen.add(k);
+          latest=Math.max(latest,at);
+        }
+      }
+    }
+    return latest;
+  }
+
   function recommend(p,stats=progress(p)){
     const {rule,plans,completed}=stats;
     const used=new Set([...completed,...plans].flatMap(c=>alternatives(c.name).map(key)));
@@ -221,5 +241,5 @@ const Planner = (() => {
     return results.sort((a,b)=>Number(b.must)-Number(a.must)||Number(!!b.retry)-Number(!!a.retry)
       ||Number(b.priority)-Number(a.priority)||Number(a.advanced)-Number(b.advanced)||Number(a.moved)-Number(b.moved));
   }
-  return {programs,find,selected,base,choices,partners,cautions,requirements,areaOf,validDegree,progress,graduation,recommend,nextLevel,key};
+  return {programs,find,selected,base,choices,partners,cautions,requirements,areaOf,validDegree,progress,graduation,recommend,lastTerm,key};
 })();
