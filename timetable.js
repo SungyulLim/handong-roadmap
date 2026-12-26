@@ -129,7 +129,7 @@ const Timetable = (() => {
     return answer;
   }
 
-  // 선택한 트랙의 추천 과목을 먼저, 추천 교양을 그다음에 담고 남는 학점은 부족한 졸업 요건으로 채운다.
+  // 목표 학점을 전공과 교양으로 나눠, 전공은 트랙 추천 과목에서 교양은 부족한 졸업 요건과 트랙 추천 교양에서 고른다.
   // 이미 담은 일정은 그대로 두고 빈 시간에만 넣는다.
   function recommend(p,items=[],limit=18){
     const stats=Planner.progress(p), {rule,completed,plans}=stats, {t,partner}=rule;
@@ -236,12 +236,13 @@ const Timetable = (() => {
         const g=gain(before,c);
         if(!g) continue;
         const timed=c.sections.some(s=>s.blocks.length);
-        list.push({c,reason:g.title,score:(g.must?0:2)-(advised.has(c)?0.6:0)+(levelOf(c)>year?2:0)
+        list.push({c,must:g.must,reason:(advised.has(c)?advised.get(c).group+" 트랙 추천 교양 · ":"졸업 요건 · ")+g.title,score:(g.must?0:2)-(advised.has(c)?1.5:0)+(levelOf(c)>year?2:0)
           -favor(c)+(timed || free(c)?0:1.5)+(!g.must && c.credits>g.short?0.3:0)});
       }
       if(needEnglish && passedStep>=0){
         const c=courses.find(c=>key(c.name).startsWith(steps[passedStep+1]));
-        if(c && !taken(c) && !rejected.has(c)) list.push({c,reason:"영어1 다음 단계",score:0});
+        // 6학기부터는 영어1 미이수 시 신청 학점이 제한되므로 그전에 마치도록 앞세운다.
+        if(c && !taken(c) && !rejected.has(c)) list.push({c,must:true,reason:"졸업 요건 · 영어1 다음 단계",score:index>=5?-0.5:0});
       }
       return list.sort((a,b)=>a.score-b.score);
     }
@@ -287,7 +288,7 @@ const Timetable = (() => {
     for(const base of [chapel,training]){
       before=audit(done);
       const x=generals(before).find(x=>base(x.c));
-      if(x) add(x.c,"졸업 요건 · "+x.reason);
+      if(x) add(x.c,x.reason);
     }
     // 두 전공이면 남은 학점에 비해 덜 담은 트랙부터 한 과목씩 번갈아 담는다.
     const count=new Map(tracks.map(x=>[x.area,0]));
@@ -296,12 +297,12 @@ const Timetable = (() => {
       if(count.has(area)) count.set(area,count.get(area)+c.credits);
     }
     const weight=new Map(tracks.map(x=>[x.area,Math.max(1,leftOf(x.area))]));
-    function fillTracks(early){
+    function fillTracks(early,cap=limit){
       for(let found=true;found && load<limit;){
         const before=audit(done);
         found=false;
         for(const x of tracks.slice().sort((a,b)=>count.get(a.area)/weight.get(a.area)-count.get(b.area)/weight.get(b.area))){
-          const pick=majors(before,x.area,early).find(m=>add(m.c,m.reason));
+          const pick=majors(before,x.area,early).find(m=>majorLoad()+m.c.credits<=cap && add(m.c,m.reason));
           if(!pick) continue;
           count.set(x.area,count.get(x.area)+pick.c.credits);
           found=true;
@@ -309,17 +310,26 @@ const Timetable = (() => {
         }
       }
     }
-    fillTracks(false);
-    // 교양 학점이 남았거나 부족한 졸업 요건을 줄이는 추천 교양만 담는다.
+    // 전공만으로 학점이 차지 않도록 남은 전공·교양 학점의 비율대로 교양 몫을 먼저 떼어 둔다.
+    // 교양이 남아 있으면 적어도 목표의 1/3, 많아도 절반이며 이미 담은 과목도 함께 센다.
+    const isGeneral=c=>Planner.areaOf(asDone(c),rule)==="general";
+    const inTable=()=>[...kept.filter(k=>k.section).map(k=>k.section.course),...picked].filter(c=>!training(c));
+    const majorLoad=()=>inTable().filter(c=>!isGeneral(c)).reduce((n,c)=>n+c.credits,0);
+    const generalLeft=Math.max(0,leftOf("general",rule.general)), first=generals(audit(done));
+    const wanted=generalLeft || (first.length?3:0);
+    const majorLeft=tracks.reduce((n,x)=>n+Math.max(0,leftOf(x.area)),0);
+    const share=Math.min(1/2,Math.max(1/3,wanted/(wanted+majorLeft||1)));
+    const reserve=Math.min(wanted,Math.round(limit*share));
+    fillTracks(false,limit-reserve);
+    // 부족한 졸업 요건을 줄이는 교양을 고르되 트랙의 추천 교양을 앞세운다.
+    while(load<limit && generals(audit(done)).find(x=>add(x.c,x.reason)));
     for(const [c,x] of [...advised].sort((a,b)=>favor(b[0])-favor(a[0]))){
       if(taken(c) || rejected.has(c) || levelOf(c)>year || !ready(c)) continue;
-      if(leftOf("general",rule.general)<=0 && !gain(audit(done),c)) continue;
+      if(leftOf("general",rule.general)<=0) break;
       add(c,x.group+" 트랙 추천 교양");
     }
-    while(load<limit){
-      const list=generals(audit(done));
-      if(!list.find(x=>add(x.c,"졸업 요건 · "+x.reason))) break;
-    }
+    // 교양을 다 담고도 학점이 남으면 전공으로 채운다.
+    fillTracks(false);
     // 그래도 학점이 남으면 현재 학년 안에서 진도보다 앞선 과목을 담는다.
     fillTracks(true);
 

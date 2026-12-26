@@ -81,7 +81,7 @@ test("트랙 추천 과목을 먼저 담고 트랙마다 결과가 다름",()=>{
   const names=code=>new Set(P.find(code).years.flatMap(y=>y.rows).flatMap(r=>r[1].split("|")).map(n=>P.key(n.replace(/\*$/,""))));
   const cloud=at("csee-4",{courses:basics}), own=names("csee-4");
   const load=cloud.items.map(i=>T.sections.get(i.id).course).filter(c=>own.has(P.key(c.name))).reduce((n,c)=>n+c.credits,0);
-  assert(load>=12,"트랙 과목 "+load+"학점");
+  assert(load>=9,"트랙 과목 "+load+"학점");
   assert.match(cloud.reasons.get("ECE30021"),/^컴퓨터공학 트랙 추천 · 3학년 1학기 · 전공필수$/);
   assert.notDeepEqual(picked(at("csee-1")),picked(at("csee-3")));
 });
@@ -94,17 +94,19 @@ test("복수전공은 두 트랙에서 함께 담음",()=>{
 });
 test("트랙의 추천 교양을 다른 교양보다 먼저 담음",()=>{
   const r=T.recommend(profile({semesters:0,major:"mech",track:0,targets:{degree:{mode:"standard",second:""}}}));
-  assert([...r.reasons.values()].some(x=>x.endsWith("트랙 추천 교양")));
+  assert([...r.reasons.values()].some(x=>x.includes("트랙 추천 교양")));
 });
 test("7학기째여도 전공을 4학기 과정까지 들었으면 5학기 과목부터 담음",()=>{
   const r=T.recommend(profile({semesters:6,courses:basics})), names=picked(r);
   assert.deepEqual([r.index,r.progress[0].last,r.progress[0].goal],[7,4,5]);
-  for(const n of ["운영체제","알고리듬분석","데이타베이스","객체지향 설계패턴","AI개론"]) assert(names.includes(n),n);
+  const fifth=["운영체제","알고리듬분석","데이타베이스","객체지향 설계패턴","AI개론"];
+  assert(names.filter(n=>fifth.includes(n)).length>=3,names.join());
+  assert([...r.reasons.values()].filter(x=>x.includes("트랙 추천 · ")).every(x=>x.includes("3학년 1학기")),[...r.reasons.values()].join());
   assert(!names.includes("빅데이터 분석") && !names.includes("캡스톤디자인2"));
   // 5학기 과목을 하나 더 들어도 남은 5학기 과목이 7학기 과목보다 먼저다.
   const more=T.recommend(profile({semesters:6,courses:[...basics,course("운영체제",cs)]}),[],12);
   const majors=picked(more).filter(n=>["알고리듬분석","데이타베이스","객체지향 설계패턴","AI개론"].includes(n));
-  assert(majors.length>=3,picked(more).join());
+  assert(majors.length>=2,picked(more).join());
 });
 test("강의평이 높은 분반을 고르고 진도 순서는 유지",()=>{
   const ratings={"ECE30021-01":1,"ECE30021-02":5};
@@ -115,4 +117,22 @@ test("강의평이 높은 분반을 고르고 진도 순서는 유지",()=>{
   assert(!picked(at({"AIE42002-01":5})).includes("빅데이터 분석"));
   for(const bad of [{"ECE30021-01":6},{"ECE30021-01":"5"},{x:3},[]])
     assert.throws(()=>A.validate(profile({targets:{timetable:{...table,ratings:bad}}})));
+});
+test("전공과 교양을 함께 담고 교양을 다 채웠으면 전공으로 채움",()=>{
+  const split=r=>{
+    const list=r.items.map(i=>T.sections.get(i.id).course).filter(c=>!c.name.startsWith("공동체"));
+    const major=list.filter(c=>r.reasons.get(c.code).includes("트랙 추천 · ")).reduce((n,c)=>n+c.credits,0);
+    return [major,list.reduce((n,c)=>n+c.credits,0)-major];
+  };
+  for(const semesters of [2,4,6]) for(const mode of ["solo","standard"]) for(const limit of [12,18]){
+    const [major,general]=split(T.recommend(profile({semesters,courses:basics.slice(0,semesters+1),targets:{degree:{mode,second:mode==="solo"?"":"biz-1"}}}),[],limit));
+    assert(major>=limit/3 && general>=limit/3,[semesters,mode,limit,major,general].join());
+  }
+  const all=T.recommend(profile({semesters:4,courses:[...basics,...["채플(한국어) 1","채플(한국어) 2","채플(한국어) 3","채플(한국어) 4","채플(한국어) 5","채플(한국어) 6"].map(n=>course(n,"general",0)),
+    ...[1,2,3,4,5,6].map(n=>course("공동체리더십훈련"+n,"general",0.5)),course("한동인성교육","general",1),course("사회봉사1","general",1),course("사회봉사2","general",1),
+    course("성경의 이해","general",2),course("기독교의 이해","general",2),course("기독교 세계관","general",2),course("교회사의 이해"),
+    course("철학개론"),course("사회학개론"),course("통계학"),course("Calculus 1"),course("Calculus 2"),course("이공계 글쓰기"),course("논리와 비판적 사고"),course("고전강독","general",2),
+    course("선형대수학"),course("일반생물학"),course("한국근현대사"),course("교육학개론"),course("환경과 인간")],
+    targets:{degree:{mode:"standard",second:""},audit:{eap:true}}}));
+  assert(split(all)[0]>=15,picked(all).join());
 });
