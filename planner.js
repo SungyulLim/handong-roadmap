@@ -78,6 +78,13 @@ const Planner = (() => {
     return (d.mode==="manual" || choices(p.admissionYear,t).some(c=>c.mode===d.mode))
       && (!d.second || partners(p.admissionYear,t,d.mode).some(x=>x.code===d.second));
   }
+  // 공학인증 심화는 등록한 구분과 관계없이 이산수학을 BSM(교양), C프로그래밍을 전공으로 심사한다.
+  const languageC=["c프로그래밍","c프로그래밍(전산전자)","cprogramming"];
+  function areaOf(c,rule){
+    if(rule.t?.area!==cs || rule.mode!=="solo" || rule.general!==58) return c.area;
+    if(c.area===cs && key(c.name)==="이산수학") return "general";
+    return c.area==="general" && !c.category && languageC.includes(key(c.name))?cs:c.area;
+  }
   function progress(p) {
     const rule=requirements(p);
     const completed=p.courses.filter(Academic.passed);
@@ -86,7 +93,7 @@ const Planner = (() => {
       return c.retryTerm?[{...c,i,status:"planned",grade:"",term:c.retryTerm}]:[];
     });
     function count(area,target){
-      const matches=c=>area===undefined || c.area===area;
+      const matches=c=>area===undefined || areaOf(c,rule)===area;
       const earned=Academic.sum(completed.filter(matches)), planned=Academic.sum(plans.filter(matches));
       const left=Math.max(0,target-earned);
       return {target,earned,planned,left,after:Math.max(0,left-planned)};
@@ -214,5 +221,5 @@ const Planner = (() => {
     return results.sort((a,b)=>Number(b.must)-Number(a.must)||Number(!!b.retry)-Number(!!a.retry)
       ||Number(b.priority)-Number(a.priority)||Number(a.advanced)-Number(b.advanced)||Number(a.moved)-Number(b.moved));
   }
-  return {programs,find,selected,base,choices,partners,cautions,requirements,validDegree,progress,graduation,recommend,key};
+  return {programs,find,selected,base,choices,partners,cautions,requirements,areaOf,validDegree,progress,graduation,recommend,key};
 })();

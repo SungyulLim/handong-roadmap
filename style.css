@@ -309,24 +309,43 @@ form .note,.auth-box .note{font-size:13px}
 
 /* 수강 기록의 졸업 요건과 전공 진도별 안내 */
 .graduation{width:100%;border:1px solid var(--line);border-radius:16px;padding:20px 24px}
-.audit-head,.graduation li{display:flex;gap:10px 16px;align-items:baseline}
-.audit-head{flex-wrap:wrap;margin-bottom:14px}
+.audit-head{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:baseline;margin-bottom:14px}
 .audit-head h2{font-size:21px}
-.audit-head span,.graduation li span{font-size:14px;color:var(--dim);margin-left:auto}
-.graduation strong{color:#874519}
-.graduation .met,.graduation a,.focus-note strong{color:var(--blue)}
-.graduation li{padding:12px 0;border-top:1px solid var(--line);font-size:15px;font-variant-numeric:tabular-nums}
-.graduation li strong{min-width:110px;text-align:right}
+.audit-head span{font-size:14px;color:var(--dim);margin-left:auto}
+.graduation .pass,.graduation a,.focus-note strong{color:var(--blue)}
+.graduation .fail{color:#b3261e}
+.graduation .check:not(label){color:#874519}
+.graduation table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums;margin-top:12px}
+.graduation th,.graduation td{padding:12px 10px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+.graduation thead th{background:var(--soft);font-size:14px;border-top:0;white-space:nowrap}
+.graduation tbody th{width:21%}
+.graduation td:nth-of-type(1){width:18%}
+.graduation td:nth-of-type(2){width:17%}
+.graduation .verdict{font-weight:650;white-space:nowrap}
+.graduation .overall tr:first-child>*{border-top:2px solid var(--ink)}
 .graduation summary{cursor:pointer;font-weight:650;margin:10px 0}
+.graduation .remarks{font-size:14px;color:var(--dim)}
 #degree-summary .graduation p{color:var(--dim);margin-top:8px}
+#degree-summary .remarks p{margin:0 0 4px}
+.remarks summary{margin:4px 0;color:var(--blue)}
 .graduation a{text-decoration:underline}
+label.check{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500;cursor:pointer;padding:4px 0}
+label.check input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--blue)}
+.unsorted{display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px;background:var(--soft);border-radius:12px}
+.unsorted button{border:1px solid var(--line);background:white;border-radius:8px;padding:8px 12px;font-size:14px;font-weight:600;color:var(--blue)}
 .focus-note{margin-bottom:14px;padding:14px 18px;background:var(--soft);border-radius:12px}
 .focus-note strong{display:block;font-size:16px;margin-bottom:3px}
 @media(max-width:600px){
  .graduation{padding:16px}
  .audit-head{gap:4px 12px}
  .audit-head span{width:100%}
- .graduation li{display:grid;grid-template-columns:1fr auto;gap:2px 8px}
- .graduation li span{grid-row:2;margin:0}
- .graduation li strong{grid-area:1/2/3/3;align-self:center;min-width:0}
+ .graduation thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .graduation table,.graduation tbody{display:block}
+ .graduation tr{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:14px 0;border-top:1px solid var(--line)}
+ .graduation tbody th,.graduation tbody td{display:block;width:auto!important;padding:0;border:0!important}
+ .graduation tbody th{grid-area:1/1}
+ .graduation .verdict{grid-area:1/2}
+ .graduation td[data-label],.graduation .remarks{grid-column:1/-1}
+ .graduation td[data-label]::before{content:attr(data-label) " ";color:var(--dim);font-size:13px;margin-right:6px}
+ .graduation .overall tr:first-child{border-top:2px solid var(--ink)}
 }

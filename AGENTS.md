@@ -17,17 +17,19 @@
 | `index.html` | 고정된 화면 구조와 문구. 목록이 들어갈 자리는 비어 있음 |
 | `style.css` | 디자인 전체. 색과 글꼴은 맨 위 `:root` 변수 |
 | `data.js` | 전공·트랙·과목 데이터. 전역 상수 `MAJORS`와 도우미 함수 `S` |
+| `curriculum.js` | 교양 과목의 졸업심사 영역, 공학인증 과목군, 전공필수 목록. 전역 상수 `CURRICULUM` |
+| `graduation.js` | 영역별 졸업 요건 판정. 전역 상수 `Graduation` |
 | `app.js` | 선택 상태, 화면 그리기, 주소(hash) 처리 |
 | `academic.js`, `planner.js` | 학업 기록 검증, 평점 계산, 학번별 학점과 트랙 추천 |
 | `account.js`, `firebase-client.js` | 개인 로드맵, 수강 기록, Google 인증과 Firestore 저장 |
 | `server.mjs` | 로컬 서버 및 공개 파일 목록 |
 | `transcript.js`, `importer.js` | 성적표 행 해석, 브라우저 사진 인식, 검토 및 일괄 등록 |
 | `ocr/` | 자체 제공하는 Tesseract.js, 워커, 코어, 한글·영문 모델과 라이선스 |
-| `planner.test.mjs`, `transcript.test.mjs` | 학점, 추천, 성적표 회귀 검사 |
+| `planner.test.mjs`, `transcript.test.mjs`, `graduation.test.mjs` | 학점, 추천, 성적표, 졸업 요건 회귀 검사 |
 
-개인 로드맵은 `node server.mjs`로 실행하고 `node --test planner.test.mjs transcript.test.mjs`로 계산 결과를 검사합니다. 브라우저 파일은 data → academic → planner → firebase-client → app → transcript → importer → account 순으로 불러옵니다. Firebase 인증과 저장에는 인터넷 연결이 필요합니다.
+개인 로드맵은 `node server.mjs`로 실행하고 `node --test planner.test.mjs transcript.test.mjs graduation.test.mjs`로 계산 결과를 검사합니다. 브라우저 파일은 data → curriculum → academic → planner → graduation → firebase-client → app → transcript → importer → account 순으로 불러옵니다. Firebase 인증과 저장에는 인터넷 연결이 필요합니다.
 
-기존 사용자 문서의 `targets`에 `degree`(이수 방식 mode, 2전공 트랙 코드 second)와 `general`(교양 목표)을 저장합니다. 과목의 `retryTerm`은 F·NP 재수강 계획이 있을 때만 사용합니다. 트랙의 선택 속성 `requires`는 원본 유의점에 명시된 선수과목만 연결합니다. 학점 자료의 출처와 적용 범위는 README에 기록합니다.
+기존 사용자 문서의 `targets`에 `degree`(이수 방식 mode, 2전공 트랙 코드 second)와 `general`(교양 목표)을 저장합니다. 과목의 `retryTerm`은 F·NP 재수강 계획이 있을 때만 사용합니다. 과목의 선택 필드 `category`(직접 지정한 교양 세부 영역), `design`(전공 설계학점), `english`(100% 영어강의)와 `targets.audit`(사용자가 확인한 EAP 면제 `eap`, 졸업영어 `exam`, 학부 추가 요건 `extra`)은 졸업 요건 판정에만 씁니다. 트랙의 선택 속성 `requires`는 원본 유의점에 명시된 선수과목만 연결합니다. 학점 자료의 출처와 적용 범위는 README에 기록합니다.
 | `README.md` | 사람을 위한 짧은 사용법과 배포 방법 |
 
 - `index.html`은 `data.js`를 먼저, `app.js`를 나중에 불러옵니다. 이 순서를 바꾸면 동작하지 않습니다.
@@ -185,5 +187,5 @@ GitHub 연동 시 Framework Preset은 `Other`, Build Command와 Output Directory
 ## 10. 작업 규칙
 
 - 요청받은 부분만 고치고, 프레임워크나 빌드 도구로 옮기는 일은 먼저 확인을 받습니다.
-- 과목 수정은 `data.js`에서만 합니다. `app.js`에 과목명을 직접 쓰지 않습니다.
+- 로드맵 과목 수정은 `data.js`, 졸업심사 영역별 과목 수정은 `curriculum.js`에서만 합니다. `app.js`에 과목명을 직접 쓰지 않습니다.
 - 파일 구조나 데이터 형식을 바꾸면 이 문서와 `README.md`도 함께 고칩니다.
