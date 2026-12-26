@@ -9,7 +9,7 @@ const Academic = (() => {
     const graded=items.filter(c=>c.status==="done" && Object.hasOwn(grades,c.grade) && c.credits>0);
     const credits=sum(graded);
     const points=graded.reduce((total,c)=>total+grades[c.grade]*c.credits,0);
-    return {value:credits?(points/credits).toFixed(2):"–",count:graded.length,credits};
+    return {value:credits?(Math.floor(points*100/credits)/100).toFixed(2):"–",count:graded.length,credits};
   }
   function validSchool(year,n){
     return Number.isInteger(year) && year>=1995 && year<=currentYear()

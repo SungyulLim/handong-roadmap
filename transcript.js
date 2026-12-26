@@ -4,7 +4,7 @@ const Transcript = (() => {
   const clean=s=>s.normalize("NFKC").replace(/[|│┃¦]/g,"  ").replace(/[−–]/g,"-").trim();
   const compact=s=>s.replace(/\s+/g,"");
   const gradeOf=s=>{
-    const v=compact(s).toUpperCase().replace(/^(?:PASS)$/,"P").replace(/^(?:FAIL|NONPASS)$/,"NP")
+    const v=compact(s).toUpperCase().replace(/^(?:PASS|PP)$/,"P").replace(/^(?:FAIL|NONPASS)$/,"NP")
       .replace(/^([ABCD])[OØ°]?$/,(_,letter)=>letter+"0");
     return grades.includes(v)?v:"";
   };
@@ -54,6 +54,39 @@ const Transcript = (() => {
     const name=title.replace(/\s+/g," ").trim();
     if(!/[가-힣A-Za-z]/.test(name) || name.length>150) return null;
     return {name,type:compact(prefix),credits:creditOf(credit),grade:readGrade(tail)||readGrade(english)};
+  }
+  // 학기별 조회에서는 뒤쪽 재이수·비고 칸이 자주 비어 있다.
+  // 행 길이와 관계없이 이수구분 뒤의 세 칸을 학점, 성적, 평점 순으로 읽는다.
+  function termRow(line,english){
+    const cells=line.split(/\s{2,}|\t/).map(x=>x.trim()).filter(Boolean);
+    let name,type,credit,letter,point;
+    if(cells.length>=4 && category.test(compact(cells[2]))){
+      [,name,type,credit,letter,point]=cells;
+      type=compact(type);
+    }else{
+      const parts=line.split(/\s+/);
+      const at=parts.findIndex((s,i)=>i>=2 && category.test(s));
+      if(at<2){
+        if(cells.length<4 || !isCode(cells[0])) return null;
+        [,name,,credit,letter,point]=cells;
+        type="";
+      }else{
+        name=parts.slice(1,at).join(" ");
+        [type,credit,letter,point]=parts.slice(at);
+      }
+    }
+    const credits=creditOf(credit||"");
+    let grade=gradeOf(letter||"");
+    if(!grade && english){
+      const m=english.match(/(?:^|\s)[.,\d]+\s+(NP|PP?|F|[ABCD][+0O]?)\s+[.,\d]+(?:\s|$)/i);
+      if(m) grade=gradeOf(m[1]);
+    }
+    // 0점만으로는 P, NP, F를 구분할 수 없다. 양수 평점만 등급 복구에 쓴다.
+    const score=Number(point?.replace(",",".").replace(/^([1-4])5$/,"$1.5"));
+    const inferred=score>0 && Object.keys(Academic.grades).find(g=>Academic.grades[g]===score);
+    if(!grade && inferred) grade=inferred;
+    else if(grade && (inferred || score===0) && (Academic.grades[grade]??0)!==score) grade="";
+    return {name,type,credits,grade};
   }
   function parseLine(line,head,english){
     const cells=line.split(/\s{2,}|\t/).map(x=>x.trim()).filter(Boolean);
@@ -108,11 +141,14 @@ const Transcript = (() => {
       if(/학점분반/.test(compact(line)) && /담당교수|재이수|세부성적/.test(compact(line))){
         head={school:true};return;
       }
+      if(/과목명이수구분학점성적평점/.test(compact(line))){
+        head={term:true};return;
+      }
       const header=columns(line);
       if(header){head=header;return}
       if(/학번|성명|생년월일|평점평균|평균평점|신청학점|취득학점|이수학점|총학점|총계|합계|백분율|석차|누계|과목명|학기성적|성적표|GPA|TOTAL/i.test(compact(line))) return;
       const school=head?.school || (!head && /재이수|선택$|^(전공|교양).*?[A-Za-z]{2,6}\d{4,6}\s+.+\s+[.0-9]+\s+\d{2}\s+/.test(line));
-      const row=school?schoolRow(line,english[i]):parseLine(line,head,english[i]);
+      const row=head?.term?termRow(line,english[i]):school?schoolRow(line,english[i]):parseLine(line,head,english[i]);
       if(!row) return;
       row.area=areaOf(row.type,row.name,profile);
       rows.push({...row,semester});

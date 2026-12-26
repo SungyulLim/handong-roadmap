@@ -55,6 +55,41 @@ const GradeImport=(()=>{
     for(let i=0;i<gray.length;i++) data[4*i]=data[4*i+1]=data[4*i+2]=gray[i];
     ctx.putImageData(pixels,0,0);
   }
+  // OCR이 .5의 점을 누락하면 학점 열의 숫자 왼쪽 아래에 분리된 점이 있는지 확인한다.
+  function restoreDecimals(first,canvas){
+    const lines=first.text.split("\n");
+    const ids=lines.map((s,i)=>s.trim()?i:-1).filter(i=>i>=0);
+    const tsv=first.tsv.split("\n").map(s=>s.split("\t"));
+    if(tsv.filter(a=>a[0]==="4").length!==ids.length) return first.text;
+    let column=null,n=-1;
+    for(const a of tsv){
+      if(a[0]==="4") n++;
+      if(a[0]!=="5" || n<0) continue;
+      const [x,y,w,h]=a.slice(6,10).map(Number),word=a[11]?.trim();
+      if(word==="학점"){column=x+w/2;continue}
+      if(word!=="5" || column===null || Math.abs(x+w/2-column)>h || h<8) continue;
+      const pad=Math.ceil(h*0.45), width=w+pad;
+      const data=canvas.getContext("2d").getImageData(x-pad,y,width,h).data;
+      let digit=false,gap=false,dot=0;
+      for(let j=width-1;j>=0;j--){
+        let upper=false,lower=0;
+        for(let k=0;k<h;k++){
+          if(data[4*(k*width+j)]>=165) continue;
+          if(k<h*0.7) upper=true;
+          else lower++;
+        }
+        if(upper){if(gap) break;digit=true}
+        else if(digit && !lower) gap=true;
+        else if(gap) dot+=lower;
+      }
+      if(dot>=2){
+        const line=lines[ids[n]];
+        // 가장 오른쪽의 독립된 5만 학점으로 보정해 과목명 속 숫자는 보존한다.
+        lines[ids[n]]=line.replace(/^(.*\s)5(?=\s+\S+\s+[\d.,]+(?:\s|$))/,"$1.5");
+      }
+    }
+    return lines.join("\n");
+  }
   function setup({areas,terms,options,profile,save}){
     const dialog=$("importer"), picker=$("transcript-files"), zone=$("drop-zone");
     const output=$("scan-results"), status=$("scan-status"), error=$("scan-error");
@@ -218,11 +253,12 @@ const GradeImport=(()=>{
           phase=(i+1)+" / "+files.length+"장 · 과목 읽는 중";
           if(i) await wait(worker.reinitialize("kor+eng"));
           const first=await read();
-          let data=Transcript.parse(first.text,s.profile);
+          const text=restoreDecimals(first,canvas);
+          let data=Transcript.parse(text,s.profile);
           if(data.some(r=>!r.grade)){
             phase=(i+1)+" / "+files.length+"장 · 성적 다시 읽는 중";
             await wait(worker.reinitialize("eng"));
-            data=Transcript.parse(first.text,s.profile,Transcript.aligned(first,await read()));
+            data=Transcript.parse(text,s.profile,Transcript.aligned(first,await read()));
           }
           canvas.width=canvas.height=0;
           if(!active(s)) return;
@@ -271,5 +307,5 @@ const GradeImport=(()=>{
     };
     return {open};
   }
-  return {setup,preprocess};
+  return {setup,preprocess,restoreDecimals};
 })();

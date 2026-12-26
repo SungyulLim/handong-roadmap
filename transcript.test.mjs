@@ -2,8 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
-const code=["data","academic","planner","transcript"].map(n=>readFileSync(new URL(n+".js",import.meta.url),"utf8")).join("\n");
-const {Transcript:T,Academic:A}=new Function(code+";return {Transcript,Academic}")();
+const code=["data","academic","planner","transcript","importer"].map(n=>readFileSync(new URL(n+".js",import.meta.url),"utf8")).join("\n");
+const {Transcript:T,Academic:A,GradeImport:G}=new Function(code+";return {Transcript,Academic,GradeImport}")();
 const profile={admissionYear:2022,semesters:4,major:"csee",track:3,total:130,version:1,targets:{},courses:[]};
 const header="이수구분   과목코드   과목명   학점 분반   담당교수   재이수 _ 성적   평점   세부성적";
 
@@ -21,7 +21,7 @@ test("성적조회 표의 분반, 교수, 재이수, 평점과 과목명 끝의 
   ]);
   const {courses}=T.merge(profile,rows.map(r=>({...r,term:"1"})));
   assert.equal(A.sum(courses),6.5);
-  assert.deepEqual(A.average(courses),{value:"4.17",credits:6,count:3});
+  assert.deepEqual(A.average(courses),{value:"4.16",credits:6,count:3});
   assert.deepEqual(Object.keys(courses[0]).sort(),["area","credits","grade","name","status","term"]);
 });
 
@@ -59,4 +59,38 @@ test("다른 높이의 영문 OCR 결과로 성적을 채우지 않음",()=>{
   const word="5\t1\t1\t1\t1\t1\t12\t100\t50\t24\t90\tB0";
   assert.equal(T.aligned(first,{tsv:band(101)+"\n"+word})[0],"B0");
   assert.equal(T.aligned(first,{tsv:band(155)+"\n"+word})[0],"");
+});
+
+const termHeader="과목코드  과목명  이수구분  학점  성적  평점  재이수  비고";
+test("학기별 표의 빈 비고, 잘못 읽은 성적, P와 평점 절사",()=>{
+  const text=["2024-1 학기 성적",termHeader,
+    "ABC10001  첫 과목  교양선택필수  3  다  2.5",
+    "ABC10002  둘째  교양필수  3  A+  45",
+    "ABC10003  Test Course 2  교양필수  2  8+  3.5",
+    "ABC10004  넷째  교양선택  3  AO  4",
+    "ABC10005  실습  교양필수  .5  Pp  0",
+    "ABC10006  봉사  교양필수  0  일  0",
+    "ABC10007  선택  교양필수  4  P  0"
+  ].join("\n");
+  const rows=T.parse(text,profile,{7:"ABC10006 example 0 Pp 0"});
+  assert.deepEqual(rows.map(r=>r.grade),["C+","A+","B+","A0","P","P","P"]);
+  const {courses}=T.merge(profile,rows.map(r=>({...r,term:1})));
+  assert.equal(A.sum(courses),15.5);
+  assert.deepEqual(A.average(courses),{value:"3.63",credits:11,count:4});
+});
+
+test("0점만 남거나 등급이 평점과 모순되면 검토 전 저장하지 않음",()=>{
+  const rows=T.parse([termHeader,"ABC10010  실험  교양필수  1  ?  0","ABC10011  실험2  교양필수  3  A0  2.5"].join("\n"),profile);
+  assert.deepEqual(rows.map(r=>r.grade),["",""]);
+  assert.throws(()=>T.merge(profile,rows.map(r=>({...r,term:3}))),/확인/);
+});
+
+test("학점 칸의 분리된 소수점만 복원하고 일반 5학점은 유지",()=>{
+  const first={text:"학점\n실습 5  교양필수  5  P  0",tsv:"4\n5\t1\t1\t1\t1\t1\t10\t2\t12\t10\t90\t학점\n4\n5\t1\t1\t1\t2\t1\t12\t25\t8\t10\t85\t5"};
+  const data=new Uint8Array(13*10*4).fill(255);
+  const canvas={getContext:()=>({getImageData:()=>({data})})};
+  for(let y=0;y<10;y++) data[(13*y+8)*4]=0;
+  assert.equal(G.restoreDecimals(first,canvas),first.text);
+  data[(13*9+5)*4]=data[(13*8+5)*4]=0;
+  assert.equal(G.restoreDecimals(first,canvas),"학점\n실습 5  교양필수  .5  P  0");
 });
