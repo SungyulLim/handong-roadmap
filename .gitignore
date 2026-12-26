@@ -1,0 +1,15 @@
+.private/
+*.sqlite*
+.env
+.env.*
+!.env.example
+.vercel/
+.firebase/
+node_modules/
+.DS_Store
+*.log
+*firebase-adminsdk*.json
+*serviceAccount*.json
+*service-account*.json
+*.pem
+*.p12

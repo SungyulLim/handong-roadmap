@@ -1,0 +1,141 @@
+// 한동대학교 학사 안내의 졸업학점 구성과 학부별 전공선택 허용 범위표.
+// 트랙 번호는 data.js의 순서를 따르며, 학점은 전공 그룹별로 합산한다.
+const Planner = (() => {
+  const programs=MAJORS.flatMap(m=>m.tracks.map((t,i)=>({
+    code:m.id+"-"+(i+1), area:m.id+":"+t.group, major:m.id, track:i, ...t
+  })));
+  const find=code=>programs.find(p=>p.code===code);
+  const selected=p=>find(p.major+"-"+(p.track+1));
+  const cs="csee:컴퓨터공학", ee="csee:전자공학";
+  const double=(credits,mode="standard")=>({mode,credits,second:33,label:"복수전공 "+credits+" + 33"});
+  const single=credits=>({mode:"solo",credits,second:0,label:"단수심화 "+credits+(credits===60?" · 공학인증":"")});
+  const base=year=>year>=2015?{total:130,general:52}:{total:140,general:40};
+  function choices(year,t) {
+    if(!t) return [{mode:"undecided",credits:0,second:0,label:"전공 미정"}];
+    if(t.group==="특화 프로그램") return [{mode:"program",credits:0,second:0,label:"특화 프로그램 · 학위 전공 별도 확인"}];
+    if(t.area===cs){
+      const result=[double(year>=2019?45:year>=2017?40:33)];
+      if(year>=2017) result.push({...double(33,"paired"),label:"컴퓨터공학 33 + 전자공학 33"});
+      else result.push(double(45,"intensive"));
+      return [...result,single(60)];
+    }
+    if(t.area===ee) return [double(33),single(60)];
+    const secondary={mode:"secondary",credits:33,second:0,label:"2전공 33 · 1전공 별도 확인"};
+    if(t.code==="convergence-1" || t.code==="ai-4" || t.code==="ai-5") return [secondary];
+    // 학사 안내와 2026 모집요강의 허용 범위가 달라 1전공 가능 여부는 따로 안내한다.
+    if(t.major==="ai" && t.track>0){
+      const choices=[secondary,double(33)];
+      if(t.group==="데이터사이언스") choices.push(double(45,"intensive"));
+      return choices;
+    }
+    const result=[double(33)];
+    if(["biz","intl","law","welfare","comm","mech","design","life"].includes(t.major)) result.push(double(45,"intensive"));
+    if(t.major==="life") result.push(single(66));
+    return result;
+  }
+  function partners(year,t,mode) {
+    if(!t || !choices(year,t).find(c=>c.mode===mode)?.second) return [];
+    return programs.filter(x=>{
+      if(x.area===t.area || x.group==="특화 프로그램") return false;
+      if(mode==="paired") return x.area===ee;
+      if(t.area===cs && (["AI융합","데이터사이언스"].includes(x.group) ||
+          (year<=2018 && !["경영학","창업","글로벌한국학","전자공학"].includes(x.group)))) return false;
+      if(t.area===ee && x.group==="전자제어공학") return false;
+      if(x.area===cs && ["AI융합","데이터사이언스"].includes(t.group)) return false;
+      if(x.code==="ai-4" && t.major!=="biz" || x.code==="ai-5" && t.major!=="life") return false;
+      return true;
+    });
+  }
+  function requirements(p) {
+    const t=selected(p), year=p.admissionYear;
+    const {total,general}=base(year);
+    const modes=choices(year,t), saved=p.targets.degree;
+    const target=t?p.targets[t.area]||0:0;
+    // 이전 버전의 직접 입력값은 자동 기준과 다를 때 보존한다.
+    const legacy=!saved && ((p.total && p.total!==total) || (target && target!==modes[0].credits));
+    if(legacy || saved?.mode==="manual")
+      return {t,mode:"manual",label:"직접 설정",total:p.total,credits:target,general:p.targets.general||0,second:0};
+    const rule=modes.find(c=>c.mode===saved?.mode)||modes[0];
+    const list=partners(year,t,rule.mode);
+    const partner=list.find(x=>x.code===saved?.second) || (rule.mode==="paired"?list[0]:null);
+    return {...rule,total,general,t,partner};
+  }
+  function validDegree(p){
+    const d=p.targets.degree;
+    if(d===undefined) return true;
+    if(!d || typeof d.second!=="string") return false;
+    const t=selected(p);
+    return (d.mode==="manual" || choices(p.admissionYear,t).some(c=>c.mode===d.mode))
+      && (!d.second || partners(p.admissionYear,t,d.mode).some(x=>x.code===d.second));
+  }
+  function progress(p) {
+    const rule=requirements(p);
+    const completed=p.courses.filter(Academic.passed);
+    const plans=p.courses.flatMap((c,i)=>{
+      if(c.status==="planned") return [{...c,i}];
+      return c.retryTerm?[{...c,i,status:"planned",grade:"",term:c.retryTerm}]:[];
+    });
+    function count(area,target){
+      const matches=c=>area===undefined || c.area===area;
+      const earned=Academic.sum(completed.filter(matches)), planned=Academic.sum(plans.filter(matches));
+      const left=Math.max(0,target-earned);
+      return {target,earned,planned,left,after:Math.max(0,left-planned)};
+    }
+    return {rule,plans,completed,total:count(undefined,rule.total),general:count("general",rule.general),
+      first:count(rule.t?.area||"",rule.credits),second:count(rule.partner?.area||"",rule.second)};
+  }
+
+  const key=name=>name.normalize("NFC").toLowerCase().replace(/\s+/g,"").replace(/데이타/g,"데이터").replace(/알고리듬/g,"알고리즘");
+  const alternatives=name=>name.split(/\s+또는\s+/);
+  function recommend(p,stats=progress(p)){
+    const {rule,plans,completed}=stats;
+    const used=new Set([...completed,...plans].flatMap(c=>alternatives(c.name).map(key)));
+    const failed=new Map(p.courses.filter(Academic.failed).map(c=>[key(c.name),c]));
+    const next=p.semesters*2+1;
+    const end=Math.max(15,Math.ceil((p.semesters+1)/2)*4-1);
+    const results=[];
+    for(const [t,gap] of [[rule.t,stats.first],[rule.partner,stats.second]]){
+      if(!t) continue;
+      const rows=new Map();
+      function collect(list,term,source){
+        for(const raw of list.split("|").filter(Boolean)){
+          const name=raw.replace(/\*$/,"").trim();
+          const names=alternatives(name), keys=names.map(key);
+          if(keys.some(k=>used.has(k))) continue;
+          const retry=keys.map(k=>failed.get(k)).find(Boolean);
+          const must=raw.endsWith("*");
+          if(gap.target && !gap.after && !must && !retry) continue;
+          // 지난 학기 과목은 같은 학기 구분의 다음 기회로 이동하고 개설 확인을 표시한다.
+          let when=term;
+          if(when && when<next) when+=4*Math.ceil((next-when)/4);
+          if(when>end) when=0;
+          const score=when===0?1000:when+(term<next?0.25:0);
+          const old=rows.get(key(name));
+          if(old && old.score<=score){old.must ||= must;continue}
+          rows.set(key(name),{name,names,area:t.area,group:t.group,term:when,source,score,
+            moved:!!term && term<next,must:must||!!old?.must,retry});
+        }
+      }
+      for(const {y,rows:courseRows} of t.years) for(const [label,list] of courseRows){
+        const dated=/^[1-4]$/.test(y) && /^[12]학기/.test(label);
+        if(t.code==="ai-4" && t===rule.partner && label!==rule.t.group) continue;
+        const term=dated?(+y-1)*4+(label[0]==="1"?1:3):0;
+        const source=(/^[\d·]+$/.test(y)?y+"학년":y)+" "+label;
+        collect(list,term,source);
+      }
+      for(const [label,list] of t.extra||[]) collect(list,0,label);
+      for(const row of rows.values()){
+        const keys=row.names.map(key);
+        if(keys.some(k=>used.has(k))) continue;
+        const prior=t.requires?.[row.name]||[];
+        row.blocked=prior.filter(name=>!completed.some(c=>key(c.name)===key(name))
+          && !plans.some(c=>key(c.name)===key(name) && c.term>0 && c.term<row.term));
+        if(row.blocked.length) row.term=0;
+        keys.forEach(k=>used.add(k));
+        results.push(row);
+      }
+    }
+    return results.sort((a,b)=>Number(b.must)-Number(a.must)||Number(!!b.retry)-Number(!!a.retry)||Number(a.moved)-Number(b.moved));
+  }
+  return {programs,find,selected,base,choices,partners,requirements,validDegree,progress,recommend,key};
+})();

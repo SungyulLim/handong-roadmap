@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      function owner() {
+        return request.auth != null
+          && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'google.com'
+          && request.auth.token.email_verified == true
+          && request.auth.token.email.matches('^[^@]+@handong[.]ac[.]kr$');
+      }
+      function valid() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['admissionYear','semesters','major','track','total','targets','courses','version'])
+          && d.admissionYear is int && d.admissionYear >= 1995 && d.admissionYear <= request.time.year()
+          && d.semesters is int && d.semesters >= 0 && d.semesters <= 2 * (request.time.year() - d.admissionYear + 1)
+          && d.major is string && d.major.size() <= 32
+          && ((d.major == '' && d.track == null) || (d.major != '' && d.track is int && d.track >= 0))
+          && d.total is number && d.total >= 0 && d.total <= 500
+          && d.targets is map && d.targets.size() <= 100
+          && d.courses is list && d.courses.size() <= 500
+          && d.version is int;
+      }
+      allow get: if owner();
+      allow create: if owner() && valid() && request.resource.data.version == 1;
+      allow update: if owner() && valid() && request.resource.data.version == resource.data.version + 1;
+    }
+  }
+}

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>한동 전공 로드맵</title>
+<meta name="description" content="한동대학교 전공별 추천 과목을 탐색하고 내 이수 학점과 앞으로의 수강 계획을 관리하세요.">
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <div class="nav wrap">
+    <a class="brand" href="#top"><img src="mark.svg" width="38" height="38" alt="">Handong<span>Roadmap</span></a>
+    <nav aria-label="주 메뉴">
+      <a href="#majors" id="browse-nav">전공 로드맵</a>
+      <a href="#plan" id="plan-nav">나의 로드맵</a>
+      <a href="#records" id="records-nav">수강 기록·성적</a>
+    </nav>
+    <div class="tools">
+      <button id="search-btn" aria-label="전체 과목 검색" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7.5"/><path d="m16 16 6 6"/></svg></button>
+      <div id="guest"><a class="btn" href="#login">로그인</a></div>
+      <div id="member" hidden><a id="user-link" href="#plan"></a><button id="logout">로그아웃</button></div>
+      <button id="menu-btn" aria-label="메뉴 열기" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M1 5h22M1 12h22M1 19h22"/></svg></button>
+    </div>
+  </div>
+</header>
+<main>
+ <div id="explore">
+  <section class="hero wrap">
+    <div class="summary">
+      <p class="tag">HANDONG UNIVERSITY</p>
+      <h1>한동 전공 <span>로드맵</span></h1>
+      <p>전공별 추천 과목을 찾고, 이수한 학점과 성적을 바탕으로<br>다음 학기 수강 계획을 세워 보세요.</p>
+      <div class="actions"><a class="btn" href="#majors">전공 둘러보기</a><a class="text-link" href="#plan">나의 로드맵</a></div>
+    </div>
+    <svg class="pathway" viewBox="0 0 480 232" aria-hidden="true">
+      <defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1.1" fill="#cbdfd9"/></pattern></defs>
+      <rect width="480" height="232" fill="url(#dots)"/>
+      <path d="M40 184H104Q136 184 136 152T168 120H232Q264 120 264 88T296 56H424" fill="none" stroke="#007d70" stroke-width="5" stroke-linecap="round"/>
+      <g stroke="#007d70" stroke-width="4" fill="white"><circle cx="40" cy="184" r="9"/><circle cx="168" cy="120" r="9"/><circle cx="296" cy="56" r="9"/><circle cx="424" cy="56" r="9"/></g>
+      <path d="M422 46V9l32 11-28 10v16" fill="#007d70"/>
+      <g fill="#125a52" font-size="15" font-weight="700" text-anchor="middle">
+        <text x="40" y="217">1학년</text><text x="168" y="153">2학년</text><text x="296" y="89">3학년</text><text x="424" y="89">4학년</text>
+      </g>
+    </svg>
+  </section>
+  <section class="wrap section" id="majors" aria-labelledby="majors-h">
+    <div class="sec-head"><h2 id="majors-h" tabindex="-1">전공 선택</h2><p>학부 <b id="major-count"></b> · 트랙 <b id="track-count"></b></p></div>
+    <ul id="major-list"></ul>
+  </section>
+  <section class="wrap section" id="tracks" aria-labelledby="tracks-h" hidden>
+    <div class="sec-head"><h2 id="tracks-h" tabindex="-1"></h2><p>관심 있는 트랙을 선택하세요.</p></div>
+    <div class="course-search" role="search" aria-label="전공 내 트랙 찾기">
+      <input id="track-search" type="search" aria-label="과목명으로 트랙 찾기" placeholder="과목명으로 트랙 찾기" aria-controls="track-list" autocomplete="off">
+      <button type="button" data-clear="track-search" hidden>지우기</button>
+      <p id="track-status" role="status"></p>
+    </div>
+    <div id="track-list"></div>
+  </section>
+  <section class="wrap section" id="road" aria-labelledby="road-h" hidden>
+    <div class="road-head">
+      <p id="road-major"></p>
+      <div class="sec-head"><h2 id="road-h" tabindex="-1"></h2><button class="btn" id="save-track">내 트랙으로 설정</button></div>
+      <p id="road-legend"></p>
+      <p>과목을 누르면 이수 기록이나 수강 계획에 추가할 수 있어요.</p>
+    </div>
+    <div class="course-search" role="search" aria-label="선택한 트랙에서 과목 찾기">
+      <input id="course-search" type="search" aria-label="이 트랙에서 과목 찾기" placeholder="이 트랙에서 과목 찾기" aria-controls="year-list" autocomplete="off">
+      <button type="button" data-clear="course-search" hidden>지우기</button>
+      <p id="course-status" role="status"></p>
+    </div>
+    <ol id="year-list"></ol>
+  </section>
+  <section class="wrap section" id="detail" aria-label="트랙 준비 정보" hidden>
+    <dl id="detail-list"></dl>
+    <div class="actions"><a class="text-link" href="#tracks" data-go="tracks">다른 트랙 보기</a><a class="text-link" href="#majors">다른 전공 보기</a></div>
+  </section>
+ </div>
+
+ <section id="auth" class="wrap" hidden>
+   <div class="auth-box">
+     <img src="mark.svg" width="44" height="44" alt="">
+     <h1 id="auth-title" tabindex="-1">한동 계정 로그인</h1>
+     <p id="auth-hint">학교 Google 계정으로 수강 기록과 성적을 관리하세요.</p>
+     <button class="google-btn" id="auth-submit" disabled>
+       <svg viewBox="0 0 18 18" width="20" height="20" aria-hidden="true">
+        <path fill="#4285f4" d="M17.64 9.205c0-.638-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.909c1.702-1.567 2.683-3.875 2.683-6.615z"/>
+        <path fill="#34a853" d="M9 18c2.43 0 4.468-.806 5.957-2.18l-2.909-2.259c-.806.54-1.836.86-3.048.86-2.344 0-4.328-1.583-5.036-3.71H.957v2.331A9 9 0 0 0 9 18z"/>
+        <path fill="#fbbc05" d="M3.964 10.711A5.41 5.41 0 0 1 3.682 9c0-.594.102-1.17.282-1.711V4.958H.957A9 9 0 0 0 0 9c0 1.452.348 2.827.957 4.042z"/>
+        <path fill="#ea4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.58-2.58C13.464.892 11.427 0 9 0A9 9 0 0 0 .957 4.958l3.007 2.331C4.672 5.162 6.656 3.58 9 3.58z"/>
+       </svg>Google로 로그인
+     </button>
+     <p class="note">@handong.ac.kr 계정만 사용할 수 있어요.</p>
+     <p id="auth-error" class="error" role="alert"></p>
+     <a href="#majors" class="text-link">로그인 없이 전공 탐색</a>
+   </div>
+ </section>
+ <section id="onboarding" class="wrap" hidden>
+   <div class="auth-box">
+     <p class="tag">처음 로그인하셨네요</p>
+     <h1 tabindex="-1" id="welcome-title">학업 정보 등록</h1>
+     <p class="note">입학년도와 전공을 선택하면 졸업 학점과 다음 학기 추천 과목을 확인할 수 있어요.</p>
+     <form id="welcome-form">
+       <div class="school-fields"></div>
+       <p class="error" role="alert"></p>
+       <button class="btn">저장하고 시작하기</button>
+     </form>
+   </div>
+ </section>
+ <template id="school-inputs">
+   <div class="pair"><label>입학년도<select name="admissionYear" required></select></label>
+   <label>이수 학기 수<select name="semesters" required></select></label></div>
+   <p class="note">휴학과 계절학기는 제외하고, 첫 학기라면 0학기를 선택하세요.</p>
+   <label>전공<select name="major"></select></label>
+   <label>추천 트랙<select name="track"></select></label>
+   <label>이수 방식<select name="mode"></select></label>
+   <label>2전공 · 추천 트랙<select name="second"></select></label>
+   <div class="degree-preview" role="status"></div>
+   <div class="manual-fields pair" hidden>
+     <label>졸업 목표 학점<input name="total" type="number" min="0.5" max="500" step="0.5"></label>
+     <label>전공 목표 학점<input name="target" type="number" min="0.5" max="500" step="0.5"></label>
+     <label>교양 목표 학점<input name="general" type="number" min="0.5" max="500" step="0.5"></label>
+   </div>
+   <p class="note">전공 조합과 개별 요건은 HISNet 졸업기준에서 확인하세요.
+     <a href="https://www.handong.edu/kor/camplife/inform/school/degree/" target="_blank" rel="noopener">졸업 기준</a> ·
+     <a href="https://www.handong.edu/kor/camplife/inform/school/tran-connect/" target="_blank" rel="noopener">전공별 기준</a>
+   </p>
+ </template>
+ <section id="personal" class="wrap section" hidden>
+   <div class="sec-head"><h1 id="my-title" tabindex="-1"></h1><button class="btn secondary" id="settings-btn">학업 설정</button></div>
+   <p id="school-summary"></p>
+   <a id="my-track" class="text-link" href="#majors"></a>
+   <div id="metrics"></div>
+   <div id="degree-summary"></div>
+   <p class="note" id="calculation"></p>
+   <div class="sec-head"><h2 id="list-title"></h2><button class="btn" id="add-course">+ 과목 추가</button></div>
+   <div id="guidance"></div>
+   <div id="entries"></div>
+   <a id="other-page" class="text-link" href="#records"></a>
+ </section>
+</main>
+<footer><div class="wrap">
+  <strong>한동 전공 로드맵</strong>
+  <p>자료: 한동대학교 대학일자리플러스센터 「전공별 로드맵」. 원본의 명백한 오탈자는 바로잡았습니다. 학교의 공식 페이지가 아닙니다.</p>
+  <p>추천 과목과 개설 학기는 달라질 수 있습니다. 졸업 요건은 본인 학번의 수강편람에서 확인하세요.</p>
+  <p id="undated" hidden>이 학부의 원본에는 발행 연도가 표시되어 있지 않아 이전 자료일 수 있습니다.</p>
+</div></footer>
+<dialog id="menu" aria-label="메뉴">
+  <button class="close" id="menu-close" aria-label="닫기">×</button><h2>메뉴</h2>
+  <div class="actions"><a href="#plan">나의 로드맵</a><a href="#records">수강 기록·성적</a></div>
+  <ul id="menu-list"></ul>
+</dialog>
+<dialog id="search" aria-labelledby="search-h">
+  <button class="close" aria-label="닫기">×</button><h2 id="search-h">전체 과목 검색</h2>
+  <input type="search" id="global-search" placeholder="과목명을 입력하세요" aria-label="과목명" autocomplete="off" autofocus>
+  <div id="results" aria-live="polite"></div>
+</dialog>
+<dialog id="settings" aria-labelledby="settings-h">
+  <button class="close" aria-label="닫기">×</button><h2 id="settings-h">학업 설정</h2>
+  <form id="settings-form" method="post">
+    <div class="school-fields"></div>
+    <p class="error" role="alert"></p><button class="btn">설정 저장</button>
+  </form>
+</dialog>
+<dialog id="editor" aria-labelledby="editor-h">
+  <button class="close" aria-label="닫기">×</button><h2 id="editor-h">과목 추가</h2>
+  <form id="course-form" method="post">
+    <label>과목명<input name="course" list="catalog" maxlength="150" required placeholder="목록에서 선택하거나 직접 입력" autocomplete="off"></label>
+    <datalist id="catalog"></datalist>
+    <div class="pair">
+      <label>이수 상태<select name="status"><option value="done">이수 기록</option><option value="planned">수강 계획</option></select></label>
+      <label>학기<select name="term"></select></label>
+    </div>
+    <label>이수 구분<select name="area" required></select></label>
+    <div class="pair">
+      <label>학점<input name="credits" type="number" min="0" max="30" step="0.5" required placeholder="학점 입력"></label>
+      <label id="grade-label">성적 (선택)<select name="grade"></select></label>
+    </div>
+    <label id="retry-label" hidden>재수강 계획<select name="retryTerm"></select></label>
+    <p class="note">같은 과목은 한 번만 등록됩니다. 재수강 계획을 세워도 기존 성적은 유지됩니다. 재수강 후에는 학기와 성적을 수정하세요.</p>
+    <p class="error" role="alert"></p>
+    <div class="actions"><button type="button" class="btn secondary" id="remove-course">삭제</button><button class="btn">저장</button></div>
+  </form>
+</dialog>
+<div id="notice" role="status" hidden></div>
+<noscript>이 페이지를 보려면 자바스크립트를 켜 주세요.</noscript>
+<script src="data.js"></script>
+<script src="academic.js"></script>
+<script src="planner.js"></script>
+<script src="firebase-client.js"></script>
+<script src="app.js"></script>
+<script src="account.js"></script>
+</body>
+</html>

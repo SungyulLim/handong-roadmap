@@ -1,0 +1,266 @@
+:root{--ink:#102322;--line:#e4e5e7;--dim:#62666d;--blue:#006f62;--soft:#f5f6f7;--paper:#fff}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:22px}
+body{margin:0;color:var(--ink);background:white;font:16px/1.55 "Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif;letter-spacing:-.025em;word-break:keep-all;overflow-wrap:anywhere}
+h1,h2,h3,h4,p,ul,ol,dl,dd{margin:0;padding:0}
+h1,h2,h3,h4,strong,b{font-weight:750}
+h1,h2,h3{line-height:1.3;letter-spacing:-.05em}
+h1{font-size:clamp(30px,2.7vw,38px)}
+h2{font-size:clamp(24px,2.1vw,32px)}
+h3{font-size:20px}
+ul,ol{list-style:none}
+a,button{color:inherit;cursor:pointer;text-decoration:none}
+button,input,select{font:inherit;letter-spacing:inherit;color:inherit}
+button{background:none;border:0;padding:0;text-align:left}
+button:disabled{opacity:.55;cursor:wait}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+[tabindex="-1"]:focus{outline:none}
+.wrap{width:min(1200px,100% - 80px);margin:auto}
+.nav,.nav nav,.tools,.brand,.actions,.sec-head,.text-link,.course-search,.entry{display:flex;align-items:center}
+.nav{height:80px;gap:clamp(32px,5vw,80px)}
+.brand{font:bold 22px/1 Arial,sans-serif;letter-spacing:-1.4px}
+.brand img{margin-right:9px;width:31px;height:34px}
+.brand span{font-weight:400;margin-left:4px}
+.nav nav{gap:36px;height:100%;font-size:17px;font-weight:bold}
+.nav nav a{height:100%;display:grid;align-items:center;border-block:3px solid transparent}
+.nav nav a:hover,.nav nav [aria-current]{border-bottom-color:var(--ink)}
+.tools{margin-left:auto;gap:12px}
+.tools button,.close{width:38px;height:42px;display:grid;place-items:center}
+.tools svg{width:23px;fill:none;stroke:currentColor;stroke-width:2}
+.nav{border-bottom:1px solid var(--line)}
+#member{display:flex;gap:10px;align-items:center}
+#member button{font-size:14px;width:auto;white-space:nowrap}
+.text-link:after{content:"";display:inline-block;width:.38em;height:.38em;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(-45deg);flex:none}
+#user-link{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:24vw;font-weight:bold}
+.btn,.track-group button{display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:var(--ink);color:white;padding:0 21px;min-height:46px;font-size:15px;font-weight:700;text-align:center;transition:background .15s}
+.btn:hover{background:#333}
+.btn.secondary{background:#f0f0f0;color:var(--ink)}
+.btn.secondary:hover,.track-group button:hover{background:#e4e6e8}
+#guest .btn{min-height:38px;padding-inline:17px;font-size:14px;background:var(--blue)}
+.text-link{font-weight:650;font-size:15px;gap:9px;width:fit-content}
+.text-link:hover,.actions a:not(.btn):hover,#user-link:hover{color:var(--blue)}
+.actions{gap:22px;flex-wrap:wrap}
+
+/* 첫 화면 */
+.hero{display:grid;grid-template-columns:1.2fr 1fr;gap:5%;align-items:center;padding:clamp(54px,6.2vw,94px) 0}
+.tag{letter-spacing:.14em;font-size:13px;font-weight:750;color:var(--blue)}
+.hero h1{font-size:clamp(40px,4.65vw,68px);letter-spacing:-.064em;margin:12px 0 18px;line-height:1.2}
+.hero h1 span{color:var(--blue)}
+.hero h1+p{font-size:clamp(16px,1.45vw,19px);line-height:1.7;color:#475955}
+.hero .actions{margin-top:28px}
+.hero .btn{background:var(--blue)}
+.hero .btn:hover,#guest .btn:hover{background:#004e45}
+.pathway{display:block;width:100%;max-width:510px;justify-self:end}
+.section{border-top:1px solid var(--line);padding-block:48px 68px}
+.sec-head{gap:12px 30px;flex-wrap:wrap;justify-content:space-between;margin-bottom:26px}
+.sec-head p,.note,.road-head p,.course-search p,#auth-hint{color:var(--dim);font-size:15px}
+#major-list{display:grid;grid-template-columns:repeat(2,1fr);column-gap:5%;counter-reset:department}
+#major-list li{counter-increment:department}
+#major-list button{display:flex;align-items:center;gap:16px;width:100%;height:100%;padding:21px 10px;border-bottom:1px solid var(--line)}
+#major-list button:before{content:counter(department,decimal-leading-zero);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--blue)}
+#major-list button:after{content:"";width:7px;height:7px;transform:rotate(-45deg);border:solid;border-width:0 1.6px 1.6px 0;flex:none}
+#major-list strong{font-size:19px;letter-spacing:-.04em}
+#major-list span{margin-left:auto;white-space:nowrap;flex:none;font-size:14px;color:var(--dim)}
+#major-list button:hover,#major-list button[aria-pressed=true]{background:#edf9f5;color:var(--blue)}
+.course-search{flex-wrap:wrap;gap:10px 16px;margin:24px 0}
+.course-search input{max-width:400px;flex:1 1 240px}
+.course-search button{font-size:14px;font-weight:bold}
+.course-search p:empty{display:none}
+input[type=search]::-webkit-search-cancel-button{appearance:none}
+.track-group{display:grid;grid-template-columns:1fr 3fr;gap:18px;border-top:1px solid var(--line);padding:22px 0}
+.track-group h3{padding-top:9px}
+.track-group ul{display:flex;gap:10px;flex-wrap:wrap}
+.track-group button{color:var(--ink);background:var(--soft);padding:12px 18px;flex-direction:column}
+.track-group button span{font-weight:400;font-size:14px}
+.road-head .sec-head{margin:7px 0 14px}
+#road-major{color:var(--blue);font-weight:bold}
+#year-list{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;align-items:start}
+#year-list.n3{grid-template-columns:repeat(3,1fr)}
+#year-list>li{border:1px solid var(--line);border-radius:18px;padding:20px 16px}
+.num h3{color:var(--blue);font-size:23px;margin-left:5px}
+.sem{margin-top:24px}
+.sem h4{padding:0 5px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.sem button{display:flex;width:100%;align-items:center;gap:6px;padding:10px 5px;font-size:15px;border-radius:6px;line-height:1.45}
+.sem button:after{content:"+";font-size:19px;color:#777;margin-left:auto;line-height:1}
+.sem button[data-state]:after{font-size:12px;white-space:nowrap;color:var(--blue);font-weight:700}
+.sem button[data-state=done]:after{content:"이수"}
+.sem button[data-state=planned]:after{content:"계획"}
+.sem button[data-state=failed]:after{content:"미이수"}
+.sem button:hover{background:var(--soft)}
+.sem i{font:600 11px sans-serif;border-radius:4px;background:#efeff1;color:#333;padding:3px;white-space:nowrap}
+.sem .none{color:#777;font-size:14px;padding:10px 5px}
+.sem .match button{background:#d7f4e8;color:#005246;font-weight:bold}
+.extra{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.extra .sem{margin:0}
+dl>div{display:grid;grid-template-columns:1fr 3fr;gap:16px;margin-bottom:28px}
+dt{font-size:18px;font-weight:bold}
+dd{line-height:1.8}
+footer{padding:40px 0 52px;background:var(--soft);font-size:13px;color:var(--dim)}
+footer strong{display:block;margin-bottom:12px;font-size:17px;color:var(--ink)}
+
+/* 로그인, 학점과 수강 관리 */
+dialog{border:0;max-height:90dvh;width:min(480px,100% - 28px);margin:auto;border-radius:22px;padding:32px;color:var(--ink)}
+dialog::backdrop{background:#10182066}
+body:has(dialog[open]){overflow:hidden}
+dialog h2{font-size:26px;margin:0 40px 24px 0}
+.close{position:absolute;right:18px;top:22px;font:32px Arial}
+#menu{margin:0 0 0 auto;border-radius:0;height:100dvh;max-height:100dvh;width:min(420px,100%)}
+#menu .actions{font-weight:bold;margin-bottom:20px}
+#menu-list button,#results button{display:block;width:100%;border-top:1px solid var(--line);padding:14px 0;font-size:17px}
+#menu-list [aria-current],#menu-list button:hover,#results button:hover{color:var(--blue)}
+#results{margin-top:18px;max-height:48dvh;overflow:auto}
+#results p{font-size:14px;color:var(--dim);padding-bottom:12px}
+#results small{display:block;font-size:13px;color:var(--dim)}
+#auth,#onboarding{padding:72px 0 104px;min-height:70vh}
+.auth-box{width:min(100%,400px);margin:auto;text-align:center}
+#auth-title{margin:12px 0}
+.google-btn{margin:32px auto 14px;padding:14px 26px;display:flex;justify-content:center;align-items:center;gap:12px;font-size:16px;font-weight:600;border-radius:10px;border:1px solid #cbd3d0;width:100%}
+.google-btn:hover{background:var(--soft)}
+.auth-box .text-link{margin:28px auto 0}
+#auth-error{margin-top:10px}
+#onboarding h1{margin:12px auto}
+#onboarding .tag{letter-spacing:0;font-size:16px}
+#welcome-form{margin-top:30px}
+.school-fields{display:grid;gap:12px}
+#school-summary{font-size:15px;color:var(--dim);margin-bottom:6px}
+#entries:not(.timeline) h3{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#entries .upcoming{border-color:var(--blue)}
+#entries .upcoming h3{background:#e4f6ef;color:var(--blue)}
+form{display:grid;gap:18px;text-align:left}
+label{font-weight:bold;font-size:14px;display:grid;gap:6px}
+input,select{width:100%;height:50px;border:1px solid #d7d9dc;border-radius:10px;background:white;padding:0 14px;font-size:16px;font-weight:400}
+form .btn{min-height:50px;flex:1;font-size:16px}
+form .actions{gap:10px}
+form .note,.auth-box .note{font-size:13px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.error{color:#b21a28;font-size:14px}
+.error:empty{display:none}
+#notice{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);z-index:2;background:#181818;color:white;border-radius:12px;padding:14px 22px;font-size:15px;width:max-content;max-width:90%}
+#personal{min-height:70vh;border-top:none}
+#personal>.sec-head:first-child{margin-bottom:12px}
+#my-track{color:var(--blue);margin-bottom:26px}
+#metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.metric{display:flex;flex-direction:column;align-items:start;border:1px solid var(--line);border-radius:18px;padding:24px}
+.metric:first-child{background:#e4f6ef;border-color:#e4f6ef}
+.metric b{font-size:clamp(24px,2.5vw,36px);letter-spacing:-.05em;margin:6px 0}
+.metric span,.entry small{color:var(--dim);font-size:14px}
+.metric progress{accent-color:var(--blue);width:100%;height:9px;margin-top:12px}
+#calculation{margin:16px 0 45px;font-size:14px}
+#entries{margin-bottom:30px}
+#entries h3{padding:12px 18px;border-radius:9px;background:var(--soft);font-size:17px;margin:22px 0 6px}
+.entry{width:100%;padding:18px;gap:14px;border-bottom:1px solid var(--line)}
+.entry:hover{background:#f2faf7}
+.entry small{display:block;margin-top:4px}
+.entry b{margin-left:auto;white-space:nowrap}
+.entry em{font-size:13px;font-style:normal;color:var(--blue);white-space:nowrap}
+.empty{padding:54px 20px;background:var(--soft);text-align:center;color:var(--dim);border-radius:16px}
+@media(max-width:1000px){
+ .wrap{width:calc(100% - 48px)}
+ .hero{gap:4%}
+ #user-link{display:none}
+ .nav{gap:20px}
+ .nav nav{gap:16px;font-size:15px}
+ #major-list{grid-template-columns:1fr 1fr}
+ #year-list,#year-list.n3{grid-template-columns:1fr 1fr}
+ .metric{padding:18px}
+}
+@media(max-width:760px){
+ .wrap{width:calc(100% - 40px)}
+ .nav{height:62px;gap:6px}
+ .brand{font-size:20px}
+ .brand img{width:26px;margin-right:6px}
+ .nav nav{display:none}
+ .tools{gap:1px}
+ .tools svg{width:21px}
+ #guest .btn{font-size:13px;min-height:34px;padding:0 12px}
+ .brand{font-size:18px}
+ .brand img{width:22px}
+ .tools button{width:32px}
+ .hero{display:block;padding:42px 0 36px}
+ .hero h1{font-size:clamp(32px,8vw,46px)}
+ .hero br{display:none}
+ .pathway{display:none}
+ #major-list{grid-template-columns:1fr}
+ .section{padding-block:34px 44px}
+ .sec-head{margin-bottom:18px;gap:8px}
+ .track-group,dl>div{grid-template-columns:1fr;gap:10px}
+ .track-group h3{padding-top:0}
+ .course-search{gap:12px}
+ .course-search input{max-width:none;flex:1}
+ .course-search p{flex-basis:100%}
+ #metrics{grid-template-columns:1fr 1fr;gap:10px}
+ .metric:first-child{grid-column:1/-1}
+ .metric{font-size:14px;padding:14px}
+ .metric span{font-size:13px}
+ #auth{padding-block:46px 70px}
+ .entry{padding:15px 4px;gap:10px}
+}
+@media(max-width:560px){
+ #major-list,#year-list,#year-list.n3,.extra{grid-template-columns:1fr}
+ #major-list button{padding:17px 4px;gap:11px}
+ #major-list strong{font-size:17px}
+ .track-group ul,.track-group li,.track-group button{width:100%}
+ .track-group button{text-align:left;align-items:start}
+ dialog{padding:24px 18px}
+ .close{top:15px;right:10px}
+ .btn{padding:0 15px}
+ .sem button{font-size:16px;min-height:44px}
+ .road-head .sec-head{flex-direction:column;align-items:start;gap:16px}
+}
+@media(prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto}
+ *{transition:none!important}
+}
+
+/* 학기별 계획 */
+.metric small{font-size:13px;color:#006256;margin-top:8px}
+.metric progress{appearance:none;border:none;border-radius:8px;background:#e1e6eb;overflow:hidden}
+.metric progress::-webkit-progress-bar{background:#e1e6eb}
+.metric progress::-webkit-progress-value{background:var(--blue)}
+.timeline{display:grid;grid-template-columns:1fr 1fr;gap:22px 28px}
+.slot{border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+#entries .slot h3{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:0;border-radius:0;gap:6px}
+.slot h3 small{font-size:14px;color:var(--dim);font-weight:500}
+.slot-add{margin-top:auto;padding:16px 18px;color:var(--blue);font-weight:650;font-size:14px}
+.slot-add:hover{background:#f2faf7}
+@media(max-width:760px){
+ .timeline{grid-template-columns:1fr;gap:14px}
+ .slot .entry{padding-inline:16px}
+}
+
+@media(max-width:400px){.brand span{display:none}.nav{gap:3px}}
+
+/* 졸업 학점과 추천 과목 */
+#onboarding .auth-box{width:min(100%,480px)}
+#onboarding{padding-top:42px}
+.school-fields .note a{text-decoration:underline;text-underline-offset:3px}
+.degree-preview{display:grid;gap:4px;background:#e4f6ef;padding:16px;border-radius:12px}
+.degree-preview b,.requirement strong,.proposals>strong,.choose-program{color:var(--blue)}
+.degree-preview span,.requirement span{font-size:15px}
+.degree-preview small,.requirement small{color:var(--dim);font-size:13px}
+#degree-summary{display:flex;flex-wrap:wrap;align-items:center;gap:12px 28px;margin-top:20px}
+.requirement{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;font-size:15px}
+#degree-summary p{width:100%;color:#874519;font-size:14px}
+.choose-program{font-weight:650;font-size:15px;padding-block:6px}
+#guidance{margin:-6px 0 24px;font-size:14px;color:var(--dim)}
+#guidance details,#guidance .text-link{margin-top:10px;color:var(--blue)}
+#guidance summary{cursor:pointer}
+#guidance details p{margin-top:6px}
+.proposals{padding:14px 18px 0}
+.proposals>strong{font-size:13px}
+.proposal{border-bottom:1px solid var(--line);padding-block:6px}
+.proposal small{display:block;color:var(--dim);font-size:13px}
+.proposal button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;font-weight:600;min-height:36px}
+.proposal button b{color:var(--blue);font-size:20px}
+.proposal button:hover{color:var(--blue)}
+@media(max-width:760px){
+ .proposal button{min-height:42px}
+ .requirement{font-size:14px;gap:4px 10px}
+ #personal .sec-head{flex-wrap:wrap}
+ #guidance{margin-top:0}
+ #onboarding{padding:28px 0 48px}
+ .pair select{padding-inline:8px}
+}
+.proposals summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--blue);padding:13px 0}
+.proposals details{margin-top:4px}
