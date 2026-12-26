@@ -1,0 +1,78 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+
+const source=["data","curriculum","offerings","academic","planner","graduation","timetable"].map(n=>readFileSync(new URL(n+".js",import.meta.url),"utf8"));
+const {Planner:P,Academic:A,Timetable:T}=new Function(source.join("\n")+";return {Planner,Academic,Timetable}")();
+const cs="csee:컴퓨터공학";
+const course=(name,area="general",credits=3,patch={})=>({name,area,term:1,credits,status:"done",grade:"A0",...patch});
+const profile=(patch={})=>({admissionYear:2022,semesters:4,major:"csee",track:3,total:130,version:1,courses:[],
+  ...patch,targets:{degree:{mode:"solo",second:""},...patch.targets}});
+const picked=r=>r.items.map(i=>T.sections.get(i.id).course.name);
+const basics=["데이타구조","자바프로그래밍언어","논리설계","컴퓨터구조"].map(n=>course(n,cs));
+
+test("교시를 시각으로 바꾸고 연속 교시와 수요일 시각을 반영",()=>{
+  assert.deepEqual(T.blocks("월1목1"),[{day:"월",start:540,end:615},{day:"목",start:540,end:615}]);
+  assert.deepEqual(T.blocks("수2수3"),[{day:"수",start:600,end:765}]);
+  assert.deepEqual(T.blocks("수4수5수6"),[{day:"수",start:810,end:1065}]);
+  assert.deepEqual(T.blocks("금10월7월8"),[{day:"월",start:1080,end:1245},{day:"금",start:1350,end:1425}]);
+  assert.deepEqual(T.blocks("화1화3").length,2);
+  assert.deepEqual(T.blocks(""),[]);
+});
+test("공개 자료에는 교수·강의실이 없고 모든 분반을 읽음",()=>{
+  assert(T.courses.every(c=>c.sections.length && Object.keys(c).join()==="code,name,en,credits,area,dept,sections"));
+  assert(OFFERINGS_SHAPE());
+  function OFFERINGS_SHAPE(){return /^const OFFERINGS/m.test(source[2]) && !/professor|room|교수명/.test(source[2])}
+});
+test("겹치는 시간과 같은 과목의 다른 분반을 거름",()=>{
+  const items=[{id:"ECE20010-01"}]; // 데이타구조 월2목2
+  assert.equal(T.clash(items,{id:"ECE20010-02"}).name,"데이타구조");
+  assert.equal(T.clash(items,{name:"약속",days:"월",start:700,end:760}).name,"데이타구조");
+  assert.equal(T.clash(items,{name:"약속",days:"월",start:705,end:760}),null);
+  assert.equal(T.credits([...items,{name:"약속",days:"월",start:705,end:760}]),3);
+  assert(T.resolve({id:"ZZZ99999-01"}).missing);
+});
+test("저장 형식을 확인하고 배열 안의 배열을 만들지 않음",()=>{
+  const ok={tables:[{name:"시간표 1",term:"2027-1",items:[{id:"ECE20010-01",memo:"메모"},{name:"근로",days:"월수",start:540,end:600}]}],active:0};
+  assert.doesNotThrow(()=>A.validate(profile({targets:{timetable:ok}})));
+  for(const bad of [null,{tables:[],active:0},{...ok,active:1},{...ok,extra:1},
+    ...[{id:"<b>"},{name:"",days:"월",start:0,end:60},{name:"a",days:"월월",start:0,end:60},{name:"a",days:"월",start:60,end:60},{id:"ECE20010-01",memo:""},null]
+      .map(i=>({tables:[{name:"a",term:"2027-1",items:[i]}],active:0}))])
+    assert.throws(()=>A.validate(profile({targets:{timetable:bad}})),undefined,JSON.stringify(bad));
+});
+test("이수한 과목은 언어가 달라도 빼고 현재 학년까지의 전공만 추천",()=>{
+  const names=picked(T.recommend(profile({courses:[...basics,course("Operating Systems",cs)]})));
+  for(const n of ["데이타구조","운영체제","Operating Systems","캡스톤디자인2","딥러닝 개론"]) assert(!names.includes(n),n);
+  assert(names.includes("알고리듬분석") && names.includes("데이타베이스"));
+  const first=picked(T.recommend(profile({semesters:0})));
+  assert(first.includes("AI컴퓨터및전자공학입문") && !first.includes("운영체제"));
+});
+test("번호가 이어지는 과목은 다음 번호 하나만 추천",()=>{
+  const done=[1,2].flatMap(n=>[course("채플(한국어) "+n,"general",0,{grade:"P"}),course("공동체리더십훈련"+n,"general",0.5,{grade:"P"})]);
+  const r=T.recommend(profile({semesters:2,courses:done})), names=picked(r);
+  assert.deepEqual(names.filter(n=>/채플|공동체/.test(n)).sort(),["공동체리더십훈련3","채플(한국어) 3"].sort());
+  assert.match(r.reasons.get("GEK20008"),/인성/);
+  assert(!picked(T.recommend(profile({semesters:6,courses:basics}))).includes("캡스톤디자인2"));
+});
+test("담아 둔 일정은 그대로 두고 빈 시간과 목표 학점 안에서 채움",()=>{
+  const items=[{id:"ECE30021-01"},{name:"근로",days:"화금",start:540,end:1080}];
+  const r=T.recommend(profile({courses:basics}),items,12);
+  const all=[...items,...r.items].map(T.resolve);
+  all.forEach((a,i)=>all.slice(i+1).forEach(b=>assert(!T.overlap(a.blocks,b.blocks),a.name+" "+b.name)));
+  assert(r.items.length && r.load<=12 && !picked(r).includes("운영체제"));
+});
+test("다음 학기 계획과 재수강을 먼저 넣고 이후 학기 계획은 뺌",()=>{
+  const r=T.recommend(profile({courses:[...basics,course("운영체제",cs,3,{grade:"F"}),
+    course("음악의 이해","general",3,{status:"planned",grade:"",term:9}),course("알고리듬분석",cs,3,{status:"planned",grade:"",term:13})]}));
+  const names=picked(r);
+  assert(names.includes("음악의 이해") && names.includes("운영체제") && !names.includes("알고리듬분석"));
+  assert.equal(r.reasons.get("ECE30021"),"재수강");
+});
+test("모든 트랙과 학기에서 겹침과 학점 초과가 없음",()=>{
+  for(const t of P.programs) for(const semesters of [0,3,6]){
+    const p=A.validate(profile({semesters,major:t.major,track:t.track,targets:{degree:{mode:P.choices(2022,t)[0].mode,second:""}}}));
+    const r=T.recommend(p), all=r.items.map(T.resolve);
+    assert(r.items.length && r.load<=18,t.code);
+    all.forEach((a,i)=>all.slice(i+1).forEach(b=>assert(!T.overlap(a.blocks,b.blocks),t.code)));
+  }
+});

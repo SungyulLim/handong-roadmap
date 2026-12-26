@@ -56,7 +56,8 @@ const Graduation = (() => {
       const over=credits-earned;
       rows.push({title,target:String(target),earned:shown||String(earned),state:credits>=target && !missing.length?"pass":"fail",
         notes:[...(credits<target?[round(target-credits)+"학점 부족"]:[]),...(missing.length?["남은 조건: "+missing.join(", ")]:[]),
-          ...(over>0?["초과 "+over+"학점은 자유선택(교양)에 반영"]:[]),...notes],courses:names(list)});
+          ...(over>0?["초과 "+over+"학점은 자유선택(교양)에 반영"]:[]),...notes],courses:names(list),
+        short:Math.max(0,target-credits),missing});
       return over;
     }
     const line=(to,title,target,earned,state,notes=[],extra={})=>to.push({title,target,earned,state,notes,courses:[],...extra});
@@ -220,7 +221,8 @@ const Graduation = (() => {
         const chosen=options.filter(passed), left=Math.max(0,n-chosen.length);
         line(summary,title,core.length+n+"과목",core.length-missing.length+Math.min(n,chosen.length)+"과목",missing.length||left?"fail":"pass",[
           ...(missing.length?["미이수: "+missing.map(c=>c.replace("/"," 또는 ")).join(", ")]:[]),
-          ...(left?["선택필수 "+left+"과목 더: "+options.filter(c=>!passed(c)).join(", ")]:[])]);
+          ...(left?["선택필수 "+left+"과목 더: "+options.filter(c=>!passed(c)).join(", ")]:[])],
+          {short:left,missing});
       }
     }
 

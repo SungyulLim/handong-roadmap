@@ -158,7 +158,7 @@ const Account = (() => {
       $("metrics").replaceChildren();
       $("my-track").textContent="";
       editor.reset();
-
+      timetable.clear();
     }
   }
   function badges(){
@@ -173,7 +173,7 @@ const Account = (() => {
     $("save-track").textContent=user?.profile && major && user.profile.major===major && user.profile.track===track?"학업 설정":"내 트랙으로 설정";
   }
   function page(key) {
-    const personal=["plan","records"].includes(key);
+    const personal=["plan","records","timetable"].includes(key), schedule=key==="timetable";
     const pending=user && !user.profile;
     if(pending && key!=="welcome"){
       if(personal) next={hash:"#"+key};
@@ -189,15 +189,17 @@ const Account = (() => {
     const login=!user && (personal || key==="login" || key==="welcome");
     $("auth").hidden=!login;
     $("onboarding").hidden=!pending;
-    $("personal").hidden=!personal || !user?.profile;
+    $("personal").hidden=!personal || schedule || !user?.profile;
+    $("schedule").hidden=!schedule || !user?.profile;
     if(!login && !pending) next=null;
     if(!login && !pending && !personal) return false;
     $("undated").hidden=true;
     if(login){
       if(personal) next={hash:"#"+key};
       $("auth-error").textContent=loginError;
-    } else if(personal) dashboard(key);
-    const title=$(login?"auth-title":pending?"welcome-title":"my-title");
+    } else if(schedule) timetable.render();
+    else if(personal) dashboard(key);
+    const title=$(login?"auth-title":pending?"welcome-title":schedule?"schedule-title":"my-title");
     document.title=title.textContent+" | 한동 전공 로드맵";
     window.scrollTo(0,0);
     title.focus({preventScroll:true});
@@ -271,9 +273,11 @@ const Account = (() => {
     dialog.close();
     badges();
     if(!$("personal").hidden) dashboard(location.hash.slice(1));
+    if(!$("schedule").hidden) timetable.render();
     toast(message);
   }
   const importer=GradeImport.setup({areas,terms,options,profile:()=>user?.profile,save});
+  const timetable=TimetableView.setup({profile:()=>user?.profile,save,submit,toast,openSettings:()=>openSettings()});
   $("open-import").onclick=()=>{if(user?.profile && location.hash==="#records") importer.open()};
   function openSettings(major=user.profile.major,track=user.profile.track){
     profileForm.reset(user.profile,Planner.selected({major,track}));

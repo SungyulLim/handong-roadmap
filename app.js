@@ -155,9 +155,9 @@ const Roadmap = (() => {
     closeDialogs();
     const hash = location.hash;
     const page = hash.slice(1);
-    const personal = ["login","records","plan","welcome"].includes(page);
+    const personal = ["login","records","plan","timetable","welcome"].includes(page);
     $("explore").hidden = personal;
-    for(const id of ["browse","plan","records"]) {
+    for(const id of ["browse","plan","records","timetable"]) {
       const link = $(id+"-nav");
       if (id===page || (id==="browse" && !personal)) link.setAttribute("aria-current","page");
       else link.removeAttribute("aria-current");

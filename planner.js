@@ -221,5 +221,5 @@ const Planner = (() => {
     return results.sort((a,b)=>Number(b.must)-Number(a.must)||Number(!!b.retry)-Number(!!a.retry)
       ||Number(b.priority)-Number(a.priority)||Number(a.advanced)-Number(b.advanced)||Number(a.moved)-Number(b.moved));
   }
-  return {programs,find,selected,base,choices,partners,cautions,requirements,areaOf,validDegree,progress,graduation,recommend,key};
+  return {programs,find,selected,base,choices,partners,cautions,requirements,areaOf,validDegree,progress,graduation,recommend,nextLevel,key};
 })();
