@@ -27,6 +27,20 @@ const TimetableView = (() => {
       try{await task()}catch(e){toast(StudentStore.message(e))}
       finally{busy=false;$("schedule").removeAttribute("aria-busy")}
     }
+    // 담당 교수는 공개 파일에 없으므로 로그인한 계정이 시간표를 열 때 한 번 불러온다.
+    let names=new Map(), nameState="idle", session=0;
+    async function loadProfessors(){
+      if(nameState==="loading" || nameState==="ready") return;
+      nameState="loading";
+      const mine=session;
+      let found=null;
+      try{found=await StudentStore.professors(T.term)}catch{}
+      // 불러오는 사이 로그아웃했으면 버린다.
+      if(mine!==session) return;
+      names=new Map(Object.entries(found||{}).filter(([id,name])=>T.sections.has(id) && typeof name==="string"));
+      nameState=found?"ready":"failed";
+      if($("tt-search").open) options();
+    }
     const ratingOf=id=>saved().ratings?.[id];
     // 점수를 잇달아 적어도 빠지지 않도록 앞선 저장이 끝난 뒤 차례로 저장한다.
     let queue=Promise.resolve();
@@ -106,6 +120,7 @@ const TimetableView = (() => {
     }
     function render(){
       const v=saved(), table=current();
+      loadProfessors();
       $("tt-term").textContent=termName(table.term);
       $("tt-name").textContent=table.name;
       const load=T.credits(table.items);
@@ -121,6 +136,7 @@ const TimetableView = (() => {
     }
     function clear(){
       forget();
+      session++;names=new Map();nameState="idle";
       for(const id of ["tt-grid","tt-loose","tt-tables","tt-result","tt-name","tt-load","tt-options","tt-item-info","tt-item-h"]) $(id).replaceChildren();
       for(const id of ["tt-form","tt-item-form","tt-table-form"]) $(id).reset();
     }
@@ -174,18 +190,20 @@ const TimetableView = (() => {
       const list=[];
       for(const c of T.courses){
         if(value && c[kind]!==pick) continue;
-        if(query && ![c.name,c.en,c.code].some(s=>normalize(s).includes(query))) continue;
-        const sections=c.sections.map(s=>({s,clash:T.clash(items,{id:s.id})})).filter(x=>!fit || !x.clash);
+        // 교수명으로 찾으면 그 교수의 분반만 보여 준다.
+        const byCourse=!query || [c.name,c.en,c.code].some(s=>normalize(s).includes(query));
+        const sections=c.sections.filter(s=>byCourse || normalize(names.get(s.id)||"").includes(query)).map(s=>({s,clash:T.clash(items,{id:s.id})})).filter(x=>!fit || !x.clash);
         if(sections.length) list.push({c,sections});
       }
       $("tt-count").textContent=list.length?list.length+"과목"+(list.length>SHOWN?" 중 "+SHOWN+"과목만 표시합니다. 과목명을 입력해 좁혀 보세요.":""):"검색 결과가 없습니다.";
+      $("tt-professors").textContent={loading:"담당 교수를 불러오는 중입니다.",failed:"담당 교수를 불러오지 못해 과목명과 과목코드로만 찾습니다."}[nameState]||"";
       // 다시 그려도 입력하던 점수 칸과 값을 유지한다.
       const typing=document.activeElement?.dataset?.rate, draft=typing && document.activeElement.value;
       $("tt-options").innerHTML=list.slice(0,SHOWN).map(({c,sections})=>`<section><h3>${esc(c.name)}</h3>
         <p>${esc([c.code,c.credits+"학점",c.dept,c.area].filter(Boolean).join(" · "))}</p>${sections.map(({s,clash})=>{
           const own=items.some(i=>i.id===s.id);
           const state=own?"담음":clash?clash.section?.course===c?"다른 분반 담음":"겹침 · "+clash.name:"추가";
-          return `<div class="tt-option"><button type="button" data-section="${s.id}"${clash?" disabled":""}><span><b>${s.no}분반</b> ${esc(when(s.blocks))}${s.english===100?" · 영어강의":""}</span><em>${esc(state)}</em></button><input data-rate="${s.id}" type="number" min="0.5" max="5" step="0.01" inputmode="decimal" placeholder="강의평" value="${ratingOf(s.id)||""}" aria-label="${esc(c.name)} ${s.no}분반 강의평 점수"></div>`;
+          return `<div class="tt-option"><button type="button" data-section="${s.id}"${clash?" disabled":""}><span><b>${s.no}분반</b> ${nameState==="ready"?`<strong>${esc(names.get(s.id)||"교수 미정")}</strong> `:""}${esc(when(s.blocks))}${s.english===100?" · 영어강의":""}</span><em>${esc(state)}</em></button><input data-rate="${s.id}" type="number" min="0.5" max="5" step="0.01" inputmode="decimal" placeholder="강의평" value="${ratingOf(s.id)||""}" aria-label="${esc(c.name)} ${s.no}분반 강의평 점수"></div>`;
         }).join("")}</section>`).join("");
       const input=typing && $("tt-options").querySelector(`[data-rate="${typing}"]`);
       if(input){input.value=draft;input.focus()}
@@ -196,6 +214,7 @@ const TimetableView = (() => {
       if(current().term!==T.term){toast("지난 학기 시간표입니다. 새 시간표를 만들어 주세요.");return}
       $("tt-query").value="";
       $("tt-form").querySelector(".error").textContent="";
+      loadProfessors();
       options();
       $("tt-search").showModal();
       $("tt-query").focus();
@@ -239,7 +258,7 @@ const TimetableView = (() => {
       editing=+b.dataset.item;
       const x=T.resolve(current().items[editing]), s=x.section;
       $("tt-item-h").textContent=x.name;
-      const info=s?[["과목코드",s.id],["시간",when(x.blocks)],["학점",x.credits+"학점"],["개설",[s.course.dept,s.course.area].filter(Boolean).join(" · ")],["영어강의",s.english?s.english+"%":""]]
+      const info=s?[["과목코드",s.id],["담당 교수",nameState==="ready"?names.get(s.id)||"미정":""],["시간",when(x.blocks)],["학점",x.credits+"학점"],["개설",[s.course.dept,s.course.area].filter(Boolean).join(" · ")],["영어강의",s.english?s.english+"%":""]]
         :[["시간",x.missing?"현재 개설시간표에 없는 분반입니다.":when(x.blocks)]];
       $("tt-item-info").innerHTML=info.filter(r=>r[1]).map(([k,v])=>`<p><b>${k}</b><span>${esc(v)}</span></p>`).join("");
       const form=$("tt-item-form");

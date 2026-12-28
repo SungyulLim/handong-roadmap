@@ -445,6 +445,7 @@ label.check input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--b
 .tt-filter{display:grid;grid-template-columns:1.5fr 1fr;gap:10px}
 .tt-filter .check{grid-column:1/-1}
 #tt-count{font-size:13px;color:var(--dim);margin:8px 0}
+#tt-professors:empty{display:none}
 #tt-options{height:44dvh;overflow:auto;border-block:1px solid var(--line)}
 #tt-options section{padding:14px 0}
 #tt-options section+section{border-top:1px solid var(--line)}

@@ -52,6 +52,11 @@ const StudentStore = (() => {
     });
     return {...user,profile:data};
   }
+  // 공개 파일에 두지 않는 분반별 담당 교수를 {"과목코드-분반":이름}으로 읽는다. 등록 전이면 null이다.
+  async function professors(term){
+    const doc=await store.getDoc(store.doc(db,"professors",term));
+    return doc.exists()?JSON.parse(doc.data().names):null;
+  }
   function message(e){
     const messages={
       "auth/popup-closed-by-user":"로그인 창이 닫혔습니다. 다시 시도하세요.",
@@ -64,6 +69,6 @@ const StudentStore = (() => {
     };
     return messages[e.code] || (/^[가-힣]/.test(e.message)?e.message:"요청에 실패했습니다. 연결 상태를 확인하고 다시 시도하세요.");
   }
-  return {connect,load,login,save,eligible,message,logout:()=>google.signOut(auth),
+  return {connect,load,login,save,professors,eligible,message,logout:()=>google.signOut(auth),
     observe:listener=>google.onAuthStateChanged(auth,listener)};
 })();
