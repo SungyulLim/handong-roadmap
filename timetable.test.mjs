@@ -9,6 +9,24 @@ const course=(name,area="general",credits=3,patch={})=>({name,area,term:1,credit
 const profile=(patch={})=>({admissionYear:2022,semesters:4,major:"csee",track:3,total:130,version:1,courses:[],
   ...patch,targets:{degree:{mode:"solo",second:""},...patch.targets}});
 const picked=r=>r.items.map(i=>T.sections.get(i.id).course.name);
+// 추천기의 비트 연산과 독립적으로 실제 분반의 교시 문자열을 검사한다.
+function maxRun(items){
+  const days={};
+  for(const item of items){
+    for(const [,day,n] of (T.resolve(item).section?.slots||"").matchAll(/([월화수목금토])(10|[1-9])/g)){
+      (days[day]??=new Set()).add(+n);
+    }
+  }
+  let longest=0;
+  for(const day of Object.values(days)){
+    let count=0;
+    for(let n=1;n<=10;n++){
+      count=day.has(n)?count+1:0;
+      longest=Math.max(longest,count);
+    }
+  }
+  return longest;
+}
 const majorBasics=["데이타구조","자바프로그래밍언어","논리설계","컴퓨터구조"].map(n=>course(n,cs));
 const foundations=["C 프로그래밍","이산수학","Calculus 2"].map(n=>course(n));
 const basics=[...majorBasics,...foundations];
@@ -75,6 +93,7 @@ test("모든 트랙과 학기에서 겹침과 학점 초과가 없음",()=>{
     const p=A.validate(profile({semesters,major:t.major,track:t.track,targets:{degree:{mode:P.choices(2022,t)[0].mode,second:""}}}));
     const r=T.recommend(p), all=r.items.map(T.resolve);
     assert(r.items.length && r.load<=18,t.code);
+    assert(maxRun(r.items)<=3,t.code);
     all.forEach((a,i)=>all.slice(i+1).forEach(b=>assert(!T.overlap(a.blocks,b.blocks),t.code)));
   }
 });
@@ -204,6 +223,7 @@ test("컴퓨터공학과 조합할 수 있는 모든 2전공 트랙을 18·21학
     const r=T.recommend(doubleProfile(second.code,entry?[...basics,course(entry)]:basics),[],limit);
     const [a,b]=r.progress, context=second.code+" "+limit;
     assert.equal(r.load,limit,context);
+    assert(maxRun(r.items)<=3,context);
     assert.equal(a.count+b.count,r.counts.major,context);
     assert(a.count>0 && a.goal===5 && b.starting,context);
     assert(r.counts.major>=4 && r.counts.major<=5 && r.counts.general>=2 && r.counts.general<=3,context);
@@ -334,8 +354,14 @@ test("AI융합·국제어문·공간환경·창의융합의 선수 조건과 커
 test("생명과학과 기계제어의 우선 과목, 분반이 없는 디자인 4개 트랙의 유형별 안내",()=>{
   for(const [tag,id] of [["life-1","BFT20002"],["mech-1","HMM40002"]]){
     const {major,track}=P.find(tag);
-    const r=T.recommend(profile({major,track,semesters:6,targets:{degree:{mode:"standard",second:""}}}));
-    assert.match(r.reasons.get(id),/편람 우선/);
+    const p=profile({major,track,semesters:6,targets:{degree:{mode:"standard",second:""}}});
+    const r=T.recommend(p);
+    if(tag==="mech-1"){
+      assert(r.reasons.has("GEK10001") && !r.reasons.has(id));
+      const allowed=T.recommend(p,[],18,{allowLongRuns:true});
+      assert.equal(maxRun(allowed.items),5);
+      assert.match(allowed.reasons.get(id),/편람 우선/);
+    }else assert.match(r.reasons.get(id),/편람 우선/);
   }
   if(!T.courses.some(c=>c.code.startsWith("IID"))) for(const n of [1,2,3,4]){
     const r=T.recommend(doubleProfile("design-"+n));
@@ -395,4 +421,39 @@ test("직접 계획한 실험은 이수한 강의나 실제 함께 배치한 강
     assert.equal(r.reasons.get("GEK10094"),"나의 로드맵 계획");
     if(courses.every(c=>c.status==="planned")) assert(picked(r).includes(lecture.name));
   }
+});
+
+test("기존 2교시와 계획을 합쳐 3연강까지 허용하고 4연강은 명시적으로 허용한 경우만 추가",()=>{
+  const fixed=[{id:"GCS10015-01"}]; // 월1·2
+  const p=profile({semesters:6,courses:["이공계 글쓰기","AI 이노베이션"].map(n=>plan(n,"general"))});
+  for(const allowLongRuns of [undefined,false,"true",true]){
+    const r=T.recommend(p,fixed,12,{allowLongRuns});
+    assert(r.reasons.has("GCS10011")); // 월3·목3
+    assert.equal(r.reasons.has("GCS10065"),allowLongRuns===true); // 월4·목4
+    if(allowLongRuns!==true){
+      assert.equal(maxRun([...fixed,...r.items]),3);
+      assert(r.checks.some(x=>x.name==="AI 이노베이션" && x.reason.includes("4연강")));
+    }
+    assert(r.load<=12);
+  }
+});
+
+test("중간을 채워 4연강이 되면 다른 분반 선택, 기존 4연강은 보존하되 연장 금지",()=>{
+  const fixed=[{id:"GCS10015-01"},{id:"GCS10065-01"}]; // 월1·2·4
+  const p=profile({semesters:6,courses:[plan("Calculus 1","general")]});
+  const r=T.recommend(p,fixed,12);
+  assert(r.items.some(i=>i.id==="GEK10095-02")); // 월5·목5, 월3은 제외
+  assert(maxRun([...fixed,...r.items])<=3);
+  const four=[...fixed,{id:"GCS10011-01"}];
+  const longer=T.recommend(profile({semesters:6,courses:[plan("과학기술과 인간정신","general")]}),four);
+  assert.deepEqual(longer.existingLongDays,["월"]);
+  assert(!longer.reasons.has("GEK10032"));
+  assert.equal(maxRun([...four,...longer.items]),4);
+  assert(longer.items.length>0);
+});
+
+test("한 분반이 4교시를 차지하는 실습도 제한하고 체크 해제 시 기본값으로 복귀",()=>{
+  const p=profile({semesters:6,courses:[plan("Urban Studio 1 - 신도시 설계","general")]});
+  assert(T.recommend(p,[],18,{allowLongRuns:true}).reasons.has("CUE40069"));
+  assert(!T.recommend(p).reasons.has("CUE40069"));
 });

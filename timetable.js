@@ -16,9 +16,18 @@ const Timetable = (() => {
     }
     return result.map(({day,start,end})=>({day,start,end}));
   }
+  // 요일마다 한 비트가 한 교시다. 수요일 시각 차이와 여러 교시를 묶은 수업도 교시 번호로 센다.
+  function periods(slots){
+    const days={};
+    for(const [,day,n] of slots.matchAll(/([월화수목금토])(10|[1-9])/g))
+      days[day]=(days[day]||0) | (1 << (+n-1));
+    return Object.entries(days);
+  }
+  // 4교시가 연속된 구간의 시작점들. 기존 연강을 늘리거나 새로 만드는 조합만 거른다.
+  const longRuns=mask=>mask & (mask>>1) & (mask>>2) & (mask>>3);
   const courses=OFFERINGS.courses.map(([code,name,en,credits,area,dept,list])=>{
     const c={code,name,en,credits,area,dept};
-    c.sections=list.map(([no,slots,english])=>({id:code+"-"+no,no,slots,english,blocks:blocks(slots),course:c}));
+    c.sections=list.map(([no,slots,english])=>({id:code+"-"+no,no,slots,english,periods:periods(slots),blocks:blocks(slots),course:c}));
     return c;
   });
   const sections=new Map(courses.flatMap(c=>c.sections.map(s=>[s.id,s])));
@@ -167,7 +176,7 @@ const Timetable = (() => {
   },-1);
 
   // 고른 과목이 모두 들어가는 분반 조합을 찾는다. best면 늦은 시간과 빈 시간이 적은 조합을 고른다.
-  function arrange(picked,fixed,best=false,ratings={}){
+  function arrange(picked,fixed,periodLimit,best=false,ratings={}){
     const list=picked.map(c=>c.sections).sort((a,b)=>a.length-b.length);
     let answer=null, lowest=Infinity, steps=0;
     function cost(chosen){
@@ -186,21 +195,30 @@ const Timetable = (() => {
       }
       return total;
     }
-    (function next(i,chosen,busy){
+    (function next(i,chosen,busy,days){
       if((!best && answer) || steps++>(best?20000:4000)) return;
       if(i===list.length){
         const value=best?cost(chosen):0;
         if(value<lowest){lowest=value;answer=chosen}
         return;
       }
-      for(const s of list[i]) if(!overlap(s.blocks,busy)) next(i+1,[...chosen,s],[...busy,...s.blocks]);
-    })(0,[],fixed);
+      for(const s of list[i]){
+        if(overlap(s.blocks,busy)) continue;
+        let updated=days;
+        if(days && s.periods.length){
+          if(s.periods.some(([day,mask])=>longRuns(days[day]|mask)!==longRuns(days[day]))) continue;
+          updated={...days};
+          for(const [day,mask] of s.periods) updated[day]=(days[day]||0)|mask;
+        }
+        next(i+1,[...chosen,s],[...busy,...s.blocks],updated);
+      }
+    })(0,[],fixed,periodLimit);
     return answer;
   }
 
   // 목표 학점을 전공과 교양으로 나눠, 전공은 트랙 추천 과목에서 교양은 부족한 졸업 요건과 트랙 추천 교양에서 고른다.
   // 이미 담은 일정은 그대로 두고 빈 시간에만 넣는다.
-  function recommend(p,items=[],limit=18){
+  function recommend(p,items=[],limit=18,{allowLongRuns=false}={}){
     const stats=Planner.progress(p), {rule,completed,plans}=stats, {t,partner}=rule;
     const index=p.semesters+1, half=+OFFERINGS.term.at(-1), year=Math.min(4,Math.ceil(index/2));
     const next=p.semesters*2+1;
@@ -208,6 +226,10 @@ const Timetable = (() => {
     // 강의평은 비슷한 순위의 과목끼리만 순서를 바꾼다. 진도 한 학기 차이를 넘지 않게 제한한다.
     const favor=c=>{const n=topRating(c,ratings);return n<0?0:Math.max(-0.6,Math.min(0.6,liking(n)*0.4))};
     const kept=items.map(resolve), fixed=kept.flatMap(k=>k.blocks);
+    const occupied={};
+    for(const k of kept) for(const [day,mask] of k.section?.periods||[]) occupied[day]=(occupied[day]||0)|mask;
+    const periodLimit=allowLongRuns===true?null:occupied;
+    const existingLongDays=Object.keys(occupied).filter(day=>longRuns(occupied[day]));
     const rows=Planner.recommend(p,stats);
     const tracks=[t,partner].filter(Boolean);
     const guide=handbook(p,rule,completed);
@@ -249,7 +271,7 @@ const Timetable = (() => {
     kept.forEach(k=>k.section && note(k.name,k.section.course.en));
     const taken=c=>guide.has(c.name) || names.has(canonical(c.name)) || alias.has(english(c.name)) || alias.has(english(c.en));
     const fixedCourses=kept.filter(k=>k.section).map(k=>k.section.course);
-    const picked=[], reasons=new Map(), rejected=new Set();
+    const picked=[], reasons=new Map(), rejected=new Set(), longPlans=new Set();
     const trackFor=c=>tracks.find(x=>x.area===areaOf(c)) || tracks.find(x=>inDept(c,x));
     const infoFor=c=>guide.check(c,trackFor(c));
     const missingTogether=info=>info.together.filter(n=>![...fixedCourses,...picked].some(c=>canonical(c.name)===canonical(n)));
@@ -291,7 +313,11 @@ const Timetable = (() => {
       if(items.length+picked.length>=MAX_ITEMS || rejected.has(c) || !allowed(c)) return false;
       const cost=training(c)?0:c.credits;
       if(load+cost>limit) return false;
-      if(!arrange([...picked,c],fixed)){rejected.add(c);return false}
+      if(!arrange([...picked,c],fixed,periodLimit)){
+        if(periodLimit && planned.includes(c) && arrange([...picked,c],fixed,null)) longPlans.add(c);
+        rejected.add(c);
+        return false;
+      }
       picked.push(c);
       const info=infoFor(c);
       reasons.set(c.code,[reason,info.together.length?info.together.join(", ")+" 병수":"",
@@ -453,7 +479,7 @@ const Timetable = (() => {
           if(a.c.en && english(a.c.en) && english(a.c.en)===english(b.c.en)) continue;
           const s=series(a.c.name);
           if(s && s.base===series(b.c.name)?.base) continue;
-          if(!arrange([...picked,a.c,b.c],fixed)) continue;
+          if(!arrange([...picked,a.c,b.c],fixed,periodLimit)) continue;
           add(a.c,a.reason);
           add(b.c,b.reason);
           return;
@@ -537,7 +563,7 @@ const Timetable = (() => {
       fillTracks(true,MAX_ITEMS);
     }
 
-    const chosen=arrange(picked,fixed,true,ratings)||[];
+    const chosen=arrange(picked,fixed,periodLimit,true,ratings)||[];
     // 지금 진도까지의 과목인데 같은 이름의 과목을 시간표에서 찾지 못한 전공 과목
     const absent=rows.filter(r=>{
       if(partner && !assigned(r.area)) return false;
@@ -579,6 +605,7 @@ const Timetable = (() => {
       if(!fixed && !plan && !inRange(roadmap.get(c),c)) continue;
       const info=infoFor(c), together=missingTogether(info);
       const reason=[info.restriction,
+        longPlans.has(c)?"4연강 이상이 되어 보류했습니다.":"",
         (plan || fixed) && !info.before.length?prerequisiteReason(c):"",
         info.before.length?"선이수 필요 · "+info.before.map(n=>n.replaceAll("/"," 또는 ")).join(", "):"",
         together.length?"선이수 또는 같은 학기 수강 필요 · "+together.join(", "):""].filter(Boolean).join(" / ");
@@ -589,7 +616,7 @@ const Timetable = (() => {
       return {name:x.group,track:x.name,...pace,count,credits:assigned(x.area),
         notice:partner && !count?missingReason(x):""};
     });
-    return {counts:mix(),progress:breakdown,checks,items:chosen.map(s=>({id:s.id})),reasons,absent,index,year:Math.ceil(index/2),half:index%2?1:2,load,limit,
+    return {counts:mix(),progress:breakdown,checks,existingLongDays,allowLongRuns:!periodLimit,items:chosen.map(s=>({id:s.id})),reasons,absent,index,year:Math.ceil(index/2),half:index%2?1:2,load,limit,
       askEnglish:needEnglish && passedStep<0 && p.admissionYear>=2015};
   }
 
