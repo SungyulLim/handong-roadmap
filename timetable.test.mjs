@@ -357,3 +357,42 @@ test("신입생에게 같은 학기 Calculus 1을 이수로 보고 후속 수학
   const done=[...majorBasics,...["C 프로그래밍","이산수학","Calculus 1","Calculus 2"].map(n=>course(n))];
   assert(picked(T.recommend(profile({semesters:2,courses:done}),[],21)).some(n=>later.test(n)));
 });
+
+test("직접 계획한 후속 수학은 실제 이수 전까지 보류하고 로드맵을 보존",()=>{
+  for(const name of ["공학수학","미분방정식과 응용","Calculus 2"]){
+    const first=course("Calculus 1");
+    const goal=plan(name,"general");
+    for(const courses of [[goal],[{...goal,term:0}],[goal,{...first,grade:"F"}],[{...first,grade:"NP"},goal],
+      [goal,plan(first.name,"general")],[plan(first.name,"general"),goal],[{...plan(first.name,"general"),term:15},goal]]){
+      const p=A.validate(profile({semesters:6,courses})), original=structuredClone(p);
+      const r=T.recommend(p);
+      assert(!picked(r).includes(name),name);
+      assert(r.checks.some(x=>x.name===name && x.kind==="계획 보류" && x.reason.includes("Calculus 1")),name);
+      assert.deepEqual(p,original);
+    }
+    const kept=T.recommend(profile({semesters:6,courses:[goal]}),[{id:"GEK10095-01"}]);
+    assert(!picked(kept).includes(name));
+    const passed=T.recommend(profile({semesters:6,courses:[first,goal]}));
+    assert.equal(passed.reasons.get(T.courses.find(c=>c.name===name).code),"나의 로드맵 계획");
+  }
+});
+
+test("권장 조건은 직접 계획을 막지 않고 기존 시간표의 후속 수학은 유지",()=>{
+  const p=profile({semesters:6,courses:[plan("선형대수학","general")]});
+  const r=T.recommend(p,[{id:"GEK10081-01"}]);
+  assert.match(r.reasons.get("GEK10082"),/^나의 로드맵 계획.*권장 선수 미이수/);
+  assert(r.checks.some(x=>x.name==="공학수학" && x.kind==="기존 과목 유지" && x.reason.includes("Calculus 1")));
+});
+
+test("직접 계획한 실험은 이수한 강의나 실제 함께 배치한 강의만 병수로 인정",()=>{
+  const lab=plan("일반화학실험","general"), lecture=plan("일반화학","general");
+  const run=courses=>T.recommend(profile({semesters:6,courses}));
+  const later=run([lab,{...lecture,term:15}]);
+  assert(!picked(later).includes(lab.name));
+  assert(later.checks.some(x=>x.name===lab.name && x.kind==="계획 보류" && x.reason.includes("일반화학")));
+  for(const courses of [[lab,lecture],[lecture,lab],[course("일반화학"),lab]]){
+    const r=run(courses);
+    assert.equal(r.reasons.get("GEK10094"),"나의 로드맵 계획");
+    if(courses.every(c=>c.status==="planned")) assert(picked(r).includes(lecture.name));
+  }
+});

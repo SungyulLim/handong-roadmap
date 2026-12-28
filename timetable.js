@@ -255,26 +255,35 @@ const Timetable = (() => {
     const missingTogether=info=>info.together.filter(n=>![...fixedCourses,...picked].some(c=>canonical(c.name)===canonical(n)));
     function allowed(c){
       const info=infoFor(c);
-      return !info.before.length && !info.restriction && !missingTogether(info).length;
+      return !info.before.length && !info.restriction && !missingTogether(info).length && ready(c);
     }
     const finished=completed.map(c=>series(canonical(c.name))).filter(Boolean);
     const calculus=completed.some(c=>/^calculus|^수학\d/.test(canonical(c.name)));
     const free=c=>chapel(c) || training(c) || /^사회봉사/.test(c.name);
     const now=new Set(kept.filter(k=>k.section).map(k=>series(k.name)?.base).filter(Boolean));
+    // 계획·자동 추천 모두 같은 배치 조건을 사용한다. 이후 학기 계획은 이수 실적이 아니다.
+    const labBase=c=>key(c.name).match(/^(.+)실험[12]?$/)?.[1];
+    const lectures=completed.map(c=>canonical(c.name));
+    function prerequisiteReason(c){
+      const s=series(c.name);
+      if(s && !free(c)){
+        const best=Math.max(0,...finished.filter(f=>f.base===s.base).map(f=>f.n));
+        if(s.n<=best) return "이미 같은 단계 이상을 이수했습니다.";
+        if(s.n>best+1) return "선이수 필요 · "+c.name.replace(/\d$/,String(s.n-1));
+      }
+      if(/^(미분방정식과응용|공학수학)$/.test(key(c.name)) && !calculus)
+        return "선이수 필요 · Calculus 1 또는 이에 해당하는 수학 과목";
+      const lab=labBase(c);
+      if(lab){
+        const matches=n=>n.startsWith(lab) && !n.includes("실험");
+        if(!lectures.some(matches) && ![...fixedCourses,...picked].some(x=>matches(canonical(x.name))))
+          return "선이수 또는 같은 학기 수강 필요 · "+c.name.replace(/실험[12]?$/,"").trim();
+      }
+      return "";
+    }
     function ready(c){
       const s=series(c.name);
-      if(s){
-        if(now.has(s.base)) return false;
-        if(!free(c)){
-          const best=Math.max(0,...finished.filter(f=>f.base===s.base).map(f=>f.n));
-          if(s.n<=best || s.n>best+1) return false;
-        }
-      }
-      // 미분을 이수하기 전에는 이어지는 수학 과목을 권하지 않는다. 같은 시간표에 담은 Calculus는 이수로 보지 않는다.
-      if(/^(미분방정식과응용|공학수학)$/.test(key(c.name)) && !calculus) return false;
-      // 실험은 같은 이름의 강의를 먼저 들었거나 함께 담을 때만 추천한다.
-      const lab=key(c.name).match(/^(.+)실험[12]?$/);
-      return !lab || [...names].some(n=>n.startsWith(lab[1]) && !n.includes("실험"));
+      return !(s && now.has(s.base)) && !prerequisiteReason(c);
     }
 
     let load=kept.reduce((n,k)=>n+(k.section && !training(k.section.course)?k.credits:0),0);
@@ -381,7 +390,7 @@ const Timetable = (() => {
     function generals(before){
       const list=[];
       for(const c of pool){
-        if(taken(c) || rejected.has(c) || !ready(c) || !allowed(c)) continue;
+        if(taken(c) || rejected.has(c) || !allowed(c)) continue;
         const g=gain(before,c);
         if(prep.has(c)){
           list.push({c,must:true,reason:prepReason(c),score:-4});
@@ -401,7 +410,7 @@ const Timetable = (() => {
       return list.sort((a,b)=>a.score-b.score);
     }
 
-    const eligible=(c,r)=>!r.blocked.length && allowed(c) && ready(c) &&
+    const eligible=(c,r)=>!r.blocked.length && allowed(c) &&
       (placeOf(r)?.year||levelOf(c))<=(starting.has(r.area)?Math.min(2,year):year);
     function majors(before,area,early){
       const list=[];
@@ -460,7 +469,7 @@ const Timetable = (() => {
     if(limit-load>=12){
       for(const c of prep){
         if(limit-load<9) break;
-        if((generalOnly(c) || c.dept==="GLS") && !taken(c) && ready(c))
+        if((generalOnly(c) || c.dept==="GLS") && !taken(c))
           add(c,prepReason(c));
       }
     }
@@ -512,7 +521,7 @@ const Timetable = (() => {
         if(options.some(x=>add(x.c,x.reason))) continue;
         if(leftOf("general",rule.general)<=0) break;
         const added=[...advised].sort((a,b)=>favor(b[0])-favor(a[0])).some(([c,x])=>
-          !taken(c) && !rejected.has(c) && levelOf(c)<=year && ready(c) && add(c,x.group+" 트랙 추천 교양"));
+          !taken(c) && !rejected.has(c) && levelOf(c)<=year && add(c,x.group+" 트랙 추천 교양"));
         if(!added) break;
       }
     }
@@ -570,6 +579,7 @@ const Timetable = (() => {
       if(!fixed && !plan && !inRange(roadmap.get(c),c)) continue;
       const info=infoFor(c), together=missingTogether(info);
       const reason=[info.restriction,
+        (plan || fixed) && !info.before.length?prerequisiteReason(c):"",
         info.before.length?"선이수 필요 · "+info.before.map(n=>n.replaceAll("/"," 또는 ")).join(", "):"",
         together.length?"선이수 또는 같은 학기 수강 필요 · "+together.join(", "):""].filter(Boolean).join(" / ");
       if(reason) checks.push({name:c.name,kind:fixed?"기존 과목 유지":plan?"계획 보류":"추천 제외",reason});
