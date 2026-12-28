@@ -85,7 +85,11 @@ test("트랙 추천 과목을 먼저 담고 트랙마다 결과가 다름",()=>{
   const load=cloud.items.map(i=>T.sections.get(i.id).course).filter(c=>own.has(P.key(c.name))).reduce((n,c)=>n+c.credits,0);
   assert(load>=9,"트랙 과목 "+load+"학점");
   assert.match(cloud.reasons.get("ECE30021"),/^컴퓨터공학 트랙 추천 · 3학년 1학기 · 전공필수$/);
-  assert.notDeepEqual(picked(at("csee-1")),picked(at("csee-3")));
+  // 두 전자공학 트랙은 1~2학년 과정이 거의 같고 3학년 1학기부터 갈린다.
+  const second=[...foundations,...["회로이론","논리설계","데이타구조","기초회로 및 논리실습","신호 및 시스템","전자기학"].map(n=>course(n,"csee:전자공학"))];
+  const signal=picked(at("csee-1",{courses:second})), circuit=picked(at("csee-3",{courses:second}));
+  assert(signal.includes("통신이론") && !circuit.includes("통신이론"),signal+" / "+circuit);
+  assert(circuit.includes("전자회로 1") && !signal.includes("전자회로 1"),signal+" / "+circuit);
 });
 test("복수전공은 두 트랙에서 함께 담음",()=>{
   const r=T.recommend(profile({courses:basics,targets:{degree:{mode:"standard",second:"biz-1"}}}));
@@ -337,4 +341,19 @@ test("생명과학과 기계제어의 우선 과목, 분반이 없는 디자인 
     const r=T.recommend(doubleProfile("design-"+n));
     assert.match(r.progress[1].notice,n<3?/유형 C.*IID20006/:/유형 D.*IID20061.*Design Thinking/);
   }
+});
+test("신입생에게 같은 학기 Calculus 1을 이수로 보고 후속 수학을 추천하지 않음",()=>{
+  const later=/^(미분방정식과 ?응용|공학수학|선형대수학)$/;
+  for(const degree of [{mode:"solo",second:""},{mode:"paired",second:"csee-1"}]) for(const limit of [15,18,21]){
+    const r=T.recommend(profile({admissionYear:2026,semesters:0,targets:{degree}}),[],limit), names=picked(r);
+    assert(names.includes("Calculus 1"),degree.mode+limit);
+    assert.deepEqual(names.filter(n=>later.test(n)),[],degree.mode+limit);
+    assert.equal(r.load,limit);
+  }
+  // 시간표에 직접 담아 둔 Calculus 1도 아직 이수한 것이 아니다.
+  const kept=picked(T.recommend(profile({admissionYear:2026,semesters:0}),[{id:"GEK10095-01"}],21));
+  assert.deepEqual(kept.filter(n=>later.test(n)),[]);
+  // Calculus를 이수하면 후속 수학을 다시 추천한다.
+  const done=[...majorBasics,...["C 프로그래밍","이산수학","Calculus 1","Calculus 2"].map(n=>course(n))];
+  assert(picked(T.recommend(profile({semesters:2,courses:done}),[],21)).some(n=>later.test(n)));
 });

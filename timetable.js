@@ -258,6 +258,7 @@ const Timetable = (() => {
       return !info.before.length && !info.restriction && !missingTogether(info).length;
     }
     const finished=completed.map(c=>series(canonical(c.name))).filter(Boolean);
+    const calculus=completed.some(c=>/^calculus|^수학\d/.test(canonical(c.name)));
     const free=c=>chapel(c) || training(c) || /^사회봉사/.test(c.name);
     const now=new Set(kept.filter(k=>k.section).map(k=>series(k.name)?.base).filter(Boolean));
     function ready(c){
@@ -269,8 +270,8 @@ const Timetable = (() => {
           if(s.n<=best || s.n>best+1) return false;
         }
       }
-      // 미분을 배우기 전에는 이어지는 수학 과목을 권하지 않는다.
-      if(/^(미분방정식과응용|공학수학)$/.test(key(c.name)) && ![...names].some(n=>/^calculus|^수학\d/.test(n))) return false;
+      // 미분을 이수하기 전에는 이어지는 수학 과목을 권하지 않는다. 같은 시간표에 담은 Calculus는 이수로 보지 않는다.
+      if(/^(미분방정식과응용|공학수학)$/.test(key(c.name)) && !calculus) return false;
       // 실험은 같은 이름의 강의를 먼저 들었거나 함께 담을 때만 추천한다.
       const lab=key(c.name).match(/^(.+)실험[12]?$/);
       return !lab || [...names].some(n=>n.startsWith(lab[1]) && !n.includes("실험"));
@@ -390,7 +391,7 @@ const Timetable = (() => {
         const timed=c.sections.some(s=>s.blocks.length);
         const reason=(advised.has(c)?advised.get(c).group+" 트랙 추천 교양 · ":"졸업 요건 · ")+g.title;
         list.push({c,must:g.must,reason,score:(g.must?0:2)-(advised.has(c)?1.5:0)+(levelOf(c)>year?2:0)
-          -favor(c)+(timed || free(c)?0:1.5)+(!g.must && c.credits>g.short?0.3:0)});
+          -favor(c)+(infoFor(c).preferred.length?2:0)+(timed || free(c)?0:1.5)+(!g.must && c.credits>g.short?0.3:0)});
       }
       if(needEnglish && passedStep>=0){
         const c=courses.find(c=>key(c.name).startsWith(steps[passedStep+1]));
