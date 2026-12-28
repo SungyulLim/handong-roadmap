@@ -114,7 +114,8 @@ const TimetableView = (() => {
       box.innerHTML=`<section class="tt-reason"><div><h2>${added.length?added.length+"과목을 추천해 담았어요":"더 추천할 과목이 없어요"}</h2>
           ${undo?'<button type="button" id="tt-undo">추천 취소</button>':""}<button type="button" id="tt-dismiss">닫기</button></div>
         ${split}
-        <p>${data.allowLongRuns?"4연강 이상을 허용했습니다.":"추천에 최대 3연강 제한을 적용했습니다."}</p>
+        <p>${data.allowLongRuns?"4연강 이상을 허용했습니다.":"추천에 최대 3연강 제한을 적용했습니다."} ${data.allowNoLunch?"점심시간 없이 수업을 허용했습니다.":"3·4교시 중 한 교시를 점심시간으로 확보하도록 추천했습니다."}</p>
+        ${!data.allowNoLunch && data.existingNoLunchDays.length?`<p>${data.existingNoLunchDays.join("·")}요일은 기존 일정으로 3·4교시가 모두 차 있습니다. 점심시간을 확보하려면 기존 일정을 변경하세요.</p>`:""}
         ${!data.allowLongRuns && data.existingLongDays.length?`<p>기존 ${data.existingLongDays.join("·")}요일의 4연강 이상 수업은 그대로 두었습니다. 해당 연강을 줄이려면 기존 분반을 변경하세요.</p>`:""}
         <p>다음 학기는 ${data.index}번째 학기입니다. 기존 과목을 포함해 목표 ${data.limit}학점 중 ${data.load}학점을 담았습니다.</p>
         ${dual?`<section class="tt-majors" aria-label="전공별 시간표 구성">${pace}</section>`:pace}
@@ -133,6 +134,7 @@ const TimetableView = (() => {
       const toggle=$("tt-long-runs");
       if(toggle.dataset.table!==String(v.active)){
         toggle.checked=false;
+        $("tt-no-lunch").checked=false;
         toggle.dataset.table=String(v.active);
       }
       loadInstructors();
@@ -151,6 +153,7 @@ const TimetableView = (() => {
     }
     function clear(){
       $("tt-long-runs").checked=false;
+      $("tt-no-lunch").checked=false;
       instructors=request=null;
       loadFailed=false;
       $("tt-query").value="";
@@ -162,7 +165,9 @@ const TimetableView = (() => {
     $("tt-recommend").onclick=()=>run(async()=>{
       const table=current();
       if(table.term!==T.term) throw new Error("지난 학기 시간표에는 추천할 수 없습니다. 새 시간표를 만들어 주세요.");
-      const data=T.recommend(profile(),table.items,+$("tt-limit").value,{allowLongRuns:$("tt-long-runs").checked});
+      const data=T.recommend(profile(),table.items,+$("tt-limit").value,{
+        allowLongRuns:$("tt-long-runs").checked,allowNoLunch:$("tt-no-lunch").checked
+      });
       const room=T.MAX_ITEMS-table.items.length, items=data.items.slice(0,room);
       const before=table.items;
       result={added:items.map(i=>T.sections.get(i.id)),data};

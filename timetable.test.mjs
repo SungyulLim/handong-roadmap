@@ -10,6 +10,10 @@ const profile=(patch={})=>({admissionYear:2022,semesters:4,major:"csee",track:3,
   ...patch,targets:{degree:{mode:"solo",second:""},...patch.targets}});
 const picked=r=>r.items.map(i=>T.sections.get(i.id).course.name);
 // 추천기의 비트 연산과 독립적으로 실제 분반의 교시 문자열을 검사한다.
+function checkLunch(items,context){
+  const slots=new Set(items.flatMap(i=>T.resolve(i).section?.slots.match(/[월화수목금토](?:10|[1-9])/g)||[]));
+  for(const d of T.DAYS) assert(!(slots.has(d+"3") && slots.has(d+"4")),context+" "+d);
+}
 function maxRun(items){
   const days={};
   for(const item of items){
@@ -94,6 +98,7 @@ test("모든 트랙과 학기에서 겹침과 학점 초과가 없음",()=>{
     const r=T.recommend(p), all=r.items.map(T.resolve);
     assert(r.items.length && r.load<=18,t.code);
     assert(maxRun(r.items)<=3,t.code);
+    checkLunch(r.items,t.code);
     all.forEach((a,i)=>all.slice(i+1).forEach(b=>assert(!T.overlap(a.blocks,b.blocks),t.code)));
   }
 });
@@ -224,12 +229,19 @@ test("컴퓨터공학과 조합할 수 있는 모든 2전공 트랙을 18·21학
     const [a,b]=r.progress, context=second.code+" "+limit;
     assert.equal(r.load,limit,context);
     assert(maxRun(r.items)<=3,context);
+    checkLunch(r.items,context);
     assert.equal(a.count+b.count,r.counts.major,context);
     assert(a.count>0 && a.goal===5 && b.starting,context);
     assert(r.counts.major>=4 && r.counts.major<=5 && r.counts.general>=2 && r.counts.general<=3,context);
     assert(r.items.every((item,i)=>!T.clash(r.items.slice(0,i),item)),context);
     assert(!picked(r).some(n=>basics.some(c=>P.key(c.name)===P.key(n))),context);
-    if(second.major==="design" && !T.courses.some(c=>c.dept.startsWith("콘텐츠융합디자인"))){
+    if(second.code==="comm-3"){
+      // 이번 학기 기초 분반은 화3·4를 모두 쓰는 희곡의 이해뿐이다.
+      assert.equal(b.count,0,context);
+      assert.match(b.notice,/점심시간/,context);
+      const optIn=T.recommend(doubleProfile(second.code),[],limit,{allowNoLunch:true});
+      assert(optIn.progress[1].count>0 && picked(optIn).includes("희곡의 이해"),context);
+    }else if(second.major==="design" && !T.courses.some(c=>c.dept.startsWith("콘텐츠융합디자인"))){
       assert.equal(b.count,0,context);
       assert.match(b.notice,/개설 자료.*HISNet/,context);
       if(second.group==="시각디자인") assert.match(b.notice,/시각디자인기초.*Typography Design ?1/,context);
@@ -427,7 +439,7 @@ test("기존 2교시와 계획을 합쳐 3연강까지 허용하고 4연강은 �
   const fixed=[{id:"GCS10015-01"}]; // 월1·2
   const p=profile({semesters:6,courses:["이공계 글쓰기","AI 이노베이션"].map(n=>plan(n,"general"))});
   for(const allowLongRuns of [undefined,false,"true",true]){
-    const r=T.recommend(p,fixed,12,{allowLongRuns});
+    const r=T.recommend(p,fixed,12,{allowLongRuns,allowNoLunch:true});
     assert(r.reasons.has("GCS10011")); // 월3·목3
     assert.equal(r.reasons.has("GCS10065"),allowLongRuns===true); // 월4·목4
     if(allowLongRuns!==true){
@@ -456,4 +468,42 @@ test("한 분반이 4교시를 차지하는 실습도 제한하고 체크 해제
   const p=profile({semesters:6,courses:[plan("Urban Studio 1 - 신도시 설계","general")]});
   assert(T.recommend(p,[],18,{allowLongRuns:true}).reasons.has("CUE40069"));
   assert(!T.recommend(p).reasons.has("CUE40069"));
+});
+
+test("3·4교시 동시 수강은 점심 허용을 명시한 경우만 가능하고 연강 설정과 독립적",()=>{
+  const p=profile({semesters:6,courses:[plan("이공계 글쓰기","general"),plan("AI 이노베이션","general")]});
+  for(const allowNoLunch of [undefined,false,"true",true]) for(const allowLongRuns of [false,true]){
+    const options={allowNoLunch,allowLongRuns};
+    const r=T.recommend(p,[],18,options);
+    assert(r.reasons.has("GCS10011"));
+    assert.equal(r.reasons.has("GCS10065"),allowNoLunch===true);
+    if(allowNoLunch!==true){
+      checkLunch(r.items,"점심 보장");
+      assert(r.checks.some(x=>x.name==="AI 이노베이션" && x.reason.includes("점심시간")));
+    }
+    const four=T.recommend(p,[{id:"GCS10015-01"}],18,options);
+    assert.equal(four.reasons.has("GCS10065"),allowNoLunch===true && allowLongRuns);
+  }
+});
+
+test("3·4교시 연속 분반과 기존 분반을 검사하고 가능한 다른 분반을 선택",()=>{
+  const p=profile({semesters:6,courses:[plan("대학 글쓰기 기초","general")]});
+  assert(!T.recommend(p).reasons.has("GCS10010"));
+  assert(T.recommend(p,[],18,{allowNoLunch:true}).reasons.has("GCS10010"));
+  const fixed=[{id:"GCS10065-01"}];
+  const alt=T.recommend(profile({semesters:6,courses:[plan("Calculus 1","general")]}),fixed);
+  assert(alt.reasons.has("GEK10095") && !alt.items.some(i=>i.id==="GEK10095-01"));
+  checkLunch([...fixed,...alt.items],"기존 4교시");
+  const kept=T.recommend(p,[{id:"GCS10010-01"}]);
+  assert.deepEqual(kept.existingNoLunchDays,["월"]);
+  assert(kept.items.length>0);
+});
+
+test("수요일 3교시 시각과 개인 일정을 반영하고 다른 요일의 점심은 독립적으로 계산",()=>{
+  const p=profile({semesters:6,courses:[plan("이공계 글쓰기","general")]});
+  const work={name:"근로",days:"수",start:690,end:720};
+  const r=T.recommend(p,[work]);
+  assert(r.reasons.has("GCS10011"));
+  assert(!r.items.some(i=>T.resolve(i).section.slots.includes("수4")));
+  assert(T.recommend(p,[work],18,{allowNoLunch:true}).items.some(i=>T.resolve(i).section.slots.includes("수4")));
 });
