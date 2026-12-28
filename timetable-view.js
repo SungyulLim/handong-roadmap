@@ -74,10 +74,16 @@ const TimetableView = (() => {
       if(!result){box.innerHTML="";return}
       const {added,data}=result;
       const termText=n=>Math.ceil(n/2)+"학년 "+(n%2?1:2)+"학기";
-      const pace=data.progress.map(x=>{
+      const dual=data.progress.length===2;
+      const pace=data.progress.map((x,i)=>{
         const basis=x.matched?"이수 기록 "+x.matched+"과목 일치":"일치하는 이수 기록 없음";
         const detail=x.last!==x.through?" · 앞서 들은 한 과목은 진도에서 제외":"";
-        return `<p><strong>${esc(x.name)} · ${x.goal}학기(${termText(x.goal)}) 우선</strong><br>${esc(x.track)} · ${basis}${detail}</p>`;
+        const goal=x.starting?"기초 과목 우선":x.goal+"학기("+termText(x.goal)+") 우선";
+        if(!dual) return `<p><strong>${esc(x.name)} · ${goal}</strong><br>${esc(x.track)} · ${basis}${detail}</p>`;
+        return `<section><strong>${i+1}전공 · ${esc(x.name)}</strong>
+          <b>${x.count}과목 · ${x.credits}학점</b>
+          <p>${esc(x.track)}<br>${goal} · ${basis}${detail}</p>
+          ${x.notice?`<p class="tt-notice">${esc(x.notice)}</p>`:""}</section>`;
       }).join("");
       const {major,general,extra}=data.counts;
       const balanced=major>=4 && major<=5 && general>=2 && general<=3;
@@ -86,7 +92,8 @@ const TimetableView = (() => {
       box.innerHTML=`<section class="tt-reason"><div><h2>${added.length?added.length+"과목을 추천해 담았어요":"더 추천할 과목이 없어요"}</h2>
           ${undo?'<button type="button" id="tt-undo">추천 취소</button>':""}<button type="button" id="tt-dismiss">닫기</button></div>
         ${split}
-        <p>다음 학기는 ${data.index}번째 학기입니다. 기존 과목을 포함해 목표 ${data.limit}학점 중 ${data.load}학점을 담았습니다.</p>${pace}
+        <p>다음 학기는 ${data.index}번째 학기입니다. 기존 과목을 포함해 목표 ${data.limit}학점 중 ${data.load}학점을 담았습니다.</p>
+        ${dual?`<section class="tt-majors" aria-label="전공별 시간표 구성">${pace}</section>`:pace}
         ${!balanced && added.length?"<p>남은 졸업 요건과 개설 분반, 시간 및 학점 제한에 맞춰 과목 수를 조정했습니다.</p>":""}
         ${extra?"<p>채플·공동체리더십훈련과 기타 과목은 별도로 셉니다. 공동체리더십훈련은 목표 학점에서 제외합니다.</p>":""}
         ${added.length?`<details><summary>추천 이유 보기</summary><ul>${added.map(s=>`<li><strong>${esc(s.course.name)}</strong><span>${s.course.credits}학점${ratingOf(s.id)?" · ★ "+ratingOf(s.id):""}</span><small>${esc(data.reasons.get(s.course.code)||"")}</small></li>`).join("")}</ul></details>`

@@ -429,6 +429,12 @@ label.check input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--b
 .tt-reason p{margin-top:8px;color:var(--dim)}
 .tt-guide{font-size:13px;color:var(--dim)}
 .tt-reason .tt-mix{color:var(--blue);font-size:16px;font-weight:700}
+.tt-majors{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px 24px;margin:14px 0;overflow-wrap:anywhere}
+.tt-majors section{border-top:1px solid var(--line);padding-top:10px}
+.tt-majors strong,.tt-majors b{display:block}
+.tt-majors b{font-size:18px;font-variant-numeric:tabular-nums}
+.tt-majors p{font-size:13px;margin-top:4px}
+.tt-majors .tt-notice{border-left:2px solid currentColor;padding-left:9px;margin-top:8px;color:var(--ink)}
 .tt-reason .text-link{margin-top:10px;color:var(--blue);display:flex}
 .tt-reason summary{cursor:pointer;margin-top:8px;font-weight:650;color:var(--blue)}
 .tt-reason ul{display:grid;grid-template-columns:1fr 1fr;gap:0 28px;margin-top:10px}

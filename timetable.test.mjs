@@ -184,3 +184,69 @@ test("기존 분반과 계획을 과목 수에 포함하고 개인 일정·채�
   assert(r.load<=18);
   assert(T.recommend(p,Array.from({length:T.MAX_ITEMS},()=>items[1])).items.length===0);
 });
+
+const doubleProfile=(second,courses=basics,mode="standard")=>A.validate(profile({
+  semesters:6,courses,targets:{degree:{mode,second}}
+}));
+const business=["경영학입문","경영경제통계"].map(n=>course(n,"biz:경영학"));
+
+test("컴퓨터공학과 조합할 수 있는 모든 2전공 트랙을 18·21학점으로 추천",()=>{
+  const partners=P.partners(2022,P.find("csee-4"),"standard");
+  assert.equal(partners.length,50);
+  for(const second of partners) for(const limit of [18,21]){
+    const r=T.recommend(doubleProfile(second.code),[],limit);
+    const [a,b]=r.progress, context=second.code+" "+limit;
+    assert.equal(r.load,limit,context);
+    assert.equal(a.count+b.count,r.counts.major,context);
+    assert(a.count>0 && a.goal===5 && b.starting,context);
+    assert(r.counts.major>=4 && r.counts.major<=5 && r.counts.general>=2 && r.counts.general<=3,context);
+    assert(r.items.every((item,i)=>!T.clash(r.items.slice(0,i),item)),context);
+    assert(!picked(r).some(n=>basics.some(c=>P.key(c.name)===P.key(n))),context);
+    if(second.major==="design" && !T.courses.some(c=>c.dept.startsWith("콘텐츠융합디자인"))){
+      assert.equal(b.count,0,context);
+      assert.match(b.notice,/개설 자료.*HISNet/,context);
+      if(second.group==="시각디자인") assert.match(b.notice,/시각디자인기초.*Typography Design1/,context);
+    }else{
+      assert(b.count>=1 && b.credits>0 && !b.notice,context);
+      assert(r.items.some(i=>{const c=T.sections.get(i.id).course;
+        return c.dept!=="GLS" && r.reasons.get(c.code).startsWith(second.group+" 트랙 추천 · ");
+      }),context);
+    }
+  }
+});
+
+test("컴퓨터공학 33 + 전자공학 33은 공통 입문을 중복하지 않고 전자공학 기초를 배치",()=>{
+  const p=doubleProfile("csee-1",basics,"paired");
+  const r=T.recommend(p);
+  assert.deepEqual(r.progress.map(x=>x.count),[2,2]);
+  for(const code of ["ECE20064","ECE20065"]) assert(r.items.some(i=>i.id.startsWith(code+"-")));
+  assert(!picked(r).includes("통신이론"));
+  const small=T.recommend(p,[],9);
+  assert.deepEqual(small.progress.map(x=>x.count),[1,1]);
+  const blocked=T.recommend(p,[{name:"근로",days:"월화수목금토",start:0,end:1440}]);
+  assert.match(blocked.progress[1].notice,/기존 일정과 겹칩니다/);
+});
+
+test("두 전공의 진도와 기존 분반, 부족 학점, 이미 채운 전공을 따로 반영",()=>{
+  const recommend=(courses,items=[])=>T.recommend(doubleProfile("biz-1",courses),items);
+  const both=[...basics,...business];
+  const existing=recommend(both,[{id:"ECE30021-01"}]);
+  assert.deepEqual(existing.progress.map(x=>[x.goal,x.count,x.credits]),[[5,2,6],[3,2,6]]);
+  assert(!picked(existing).includes("운영체제"));
+  const more=(area,n)=>Array.from({length:n},(_,i)=>course("이수 과목 "+i,area));
+  assert.deepEqual(recommend([...basics,...more(cs,9)]).progress.map(x=>x.count),[1,3]);
+  assert.deepEqual(recommend([...both,...more("biz:경영학",8)]).progress.map(x=>x.count),[3,1]);
+  const full=recommend([...both,...more("biz:경영학",9)]).progress[1];
+  assert.equal(full.count,0);
+  assert.match(full.notice,/목표 학점/);
+});
+
+test("디자인 로드맵에 나온 GLS 과목은 담아 둔 경우에도 교양으로만 합산",()=>{
+  for(const second of ["design-1","design-2","design-3","design-4"]){
+    const r=T.recommend(doubleProfile(second),[{id:"GCS20008-01"}]);
+    assert.equal(r.progress[1].credits,0);
+    const added=r.items.map(i=>T.sections.get(i.id).course).filter(c=>c.dept==="GLS" && c.credits && !c.name.startsWith("공동체"));
+    assert.equal(r.counts.general,1+added.length);
+    assert(!picked(r).includes("컴퓨터그래픽 기초"));
+  }
+});

@@ -66,7 +66,7 @@ const Timetable = (() => {
   const english=name=>/[가-힣]/.test(name)?"":name.toLowerCase().replace(/^introduction to /,"")
     .replace(/[^a-z0-9]+/g," ").trim().split(" ").map(w=>w.length>3?w.replace(/s$/,""):w).join("");
   const depts={csee:"AI컴퓨터전자",ai:"AI융합",biz:"경영경제",space:"공간환경",intl:"국제어문",law:"법학부",
-    welfare:"상담복지",comm:"커뮤니케이션",convergence:"창의융합",life:"생명과학",mech:"기계제어"};
+    welfare:"상담복지",comm:"커뮤니케이션",convergence:"창의융합",life:"생명과학",mech:"기계제어",design:"콘텐츠융합디자인"};
   const inDept=(c,track)=>!!track && c.dept.startsWith(depts[track.major]||"없음");
   const byKey=new Map(), byBase=new Map();
   const put=(map,k,c)=>map.has(k)?map.get(k).push(c):map.set(k,[c]);
@@ -77,6 +77,11 @@ const Timetable = (() => {
   // 직업과 진로설계(전산전자)처럼 괄호가 붙은 이름은 같은 학부의 과목일 때만 연결한다.
   function find(name,track){
     const exact=byKey.get(key(name))||[];
+    // 영문 로드맵 과목은 같은 학부의 개설 영문명과도 대조한다. 다른 학부의 동명 디자인 과목은 제외한다.
+    if(track?.major==="design"){
+      return exact.find(c=>inDept(c,track)) || courses.find(c=>inDept(c,track) && c.en && key(c.en)===key(name))
+        || exact.find(c=>c.dept==="GLS");
+    }
     return exact.find(c=>inDept(c,track)) || exact[0] || (byBase.get(key(name))||[]).find(c=>inDept(c,track));
   }
 
@@ -141,9 +146,11 @@ const Timetable = (() => {
     const kept=items.map(resolve), fixed=kept.flatMap(k=>k.blocks);
     const rows=Planner.recommend(p,stats);
     const tracks=[t,partner].filter(Boolean);
-    const roadmap=new Map();
+    const roadmap=new Map(), advised=new Map();
     for(const r of rows) for(const name of r.names){
-      const c=find(name,tracks.find(x=>x.area===r.area));
+      const track=tracks.find(x=>x.area===r.area), c=find(name,track);
+      // 로드맵에 실린 GLS 기초 교양으로 복수전공의 전공 과목 수를 채우지 않는다.
+      if(c?.dept==="GLS" && (partner || track.major==="design")){advised.set(c,track);continue}
       if(c && !roadmap.has(c)) roadmap.set(c,r);
     }
     const plannedAreas=new Map(plans.map(c=>[key(c.name),c.area]));
@@ -215,12 +222,11 @@ const Timetable = (() => {
       return null;
     }
     // 트랙의 추천 교양. Calculus 2를 권하면 먼저 들어야 하는 Calculus 1도 함께 본다.
-    const advised=new Map();
     for(const x of tracks) for(const raw of (x.ga||"").split(",").map(n=>n.trim()).filter(Boolean)){
       const name=/^(python|파이썬)(프로그래밍)?$/i.test(raw)?"파이썬 프로그래밍":raw, s=series(name);
       const list=s?Array.from({length:s.n},(_,i)=>s.base+(i+1)):[name];
       for(const n of list){
-        const c=find(n,x);
+        const c=find(n,x) || (x.major==="design" && find(n.replace(/\([^)]*\)$/,""),x));
         if(c && !roadmap.has(c) && !advised.has(c)) advised.set(c,x);
       }
     }
@@ -249,7 +255,7 @@ const Timetable = (() => {
     }
 
     // 전공은 다닌 학기 수가 아니라 트랙에서 이수한 가장 높은 학기의 다음 학기부터 권한다.
-    // 4학기 과정까지 들었으면 7학기째여도 5학기 과목이 먼저다. 아직 시작하지 않은 2전공은 1학기부터 본다.
+    // 4학기 과정까지 들었으면 7학기째여도 5학기 과목이 먼저다. 새 전공은 1학기부터 본다.
     const studied=completed.flatMap(c=>{
       const e=english(c.name);
       // 영어로 들은 과목은 영문명이 같은 한글 과목의 진도로도 인정한다.
@@ -257,22 +263,25 @@ const Timetable = (() => {
     });
     const progress=tracks.map(x=>{
       const pace=Planner.trackProgress(x,studied);
-      const goal=pace.through?pace.through+1:x===partner?1:index;
-      return {track:x,...pace,goal:Math.min(8,index,goal)};
+      const start=partner && !pace.through;
+      const goal=pace.through?pace.through+1:start?1:index;
+      return {track:x,...pace,goal:Math.min(8,index,goal),starting:!!start};
     });
     const target=new Map(progress.map(x=>[x.track.area,x.goal]));
+    const starting=new Set(progress.filter(x=>x.starting).map(x=>x.track.area));
     const need=new Map([[t?.area,rule.credits],[partner?.area,rule.second]]);
     const leftOf=(area,goal=need.get(area)||0)=>goal-Academic.sum(done.filter(c=>Planner.areaOf(c,rule)===area));
     const placeOf=r=>{const m=r.source.match(/^(\d)학년 ([12])학기/);return m?{year:+m[1],half:+m[2]}:null};
+    const eligible=(c,r)=>!r.blocked.length && ready(c) &&
+      (placeOf(r)?.year||levelOf(c))<=(starting.has(r.area)?Math.min(2,year):year);
     function majors(before,area,early){
       const list=[];
       for(const [c,r] of roadmap){
-        if(r.area!==area || taken(c) || rejected.has(c) || r.blocked.length || !ready(c)) continue;
+        if(r.area!==area || taken(c) || rejected.has(c) || !eligible(c,r)) continue;
         const place=placeOf(r);
-        if((place?.year||levelOf(c))>year) continue;
         const goal=target.get(r.area), at=place?(place.year-1)*2+place.half:0;
-        // 다음 진도가 이번에 열리지 않는 학기라면 그다음 학기 과목까지 함께 본다.
-        const reach=Math.min(index,(goal%2?1:2)===half?goal:goal+1);
+        // 공통 입문 과목을 이미 들었거나 1학년 과정이 비어 있으면 2학년 기초까지 탐색한다.
+        const reach=Math.min(index,starting.has(area)?4:(goal%2?1:2)===half?goal:goal+1);
         if((at>reach)!==early) continue;
         const required=gain(before.filter(x=>x.title.startsWith("전공필수")),c);
         if(need.get(r.area) && leftOf(r.area)<=0 && !required && !r.must && !r.retry) continue;
@@ -285,21 +294,42 @@ const Timetable = (() => {
       return list.sort((a,b)=>a.score-b.score);
     }
 
-    // 학점 제한과 무관하거나 매 학기 듣는 과목을 먼저 넣는다.
-    let before;
+    // 이번 시간표에 담긴 분반은 분자에만 넣어 남은 학점에서 두 번 차감하지 않는다.
+    const fixedCourses=kept.filter(k=>k.section).map(k=>k.section.course);
+    const inArea=area=>[...fixedCourses,...picked].filter(c=>c.credits && !training(c) && !chapel(c)
+      && Planner.areaOf(asDone(c),rule)===area);
+    const assigned=area=>Academic.sum(inArea(area));
+    const weight=new Map(tracks.map(x=>[x.area,Math.max(0,leftOf(x.area)+assigned(x.area))]));
+    const share=x=>assigned(x.area)/Math.max(1,weight.get(x.area));
+
+    // 한 전공의 첫 선택이 다른 전공의 유일한 분반을 막지 않도록 두 과목을 함께 검토한다.
+    function coverBoth(){
+      const before=audit(done);
+      const open=tracks.filter(x=>!assigned(x.area) && weight.get(x.area)>0);
+      const choices=open.map(x=>[...majors(before,x.area,false),...majors(before,x.area,true)]
+        .filter(m=>m.c.credits>0 && m.c.credits+load<=limit));
+      if(choices.length===2 && items.length+picked.length+2<=MAX_ITEMS){
+        for(const a of choices[0]) for(const b of choices[1]){
+          if(load+a.c.credits+b.c.credits>limit || key(a.c.name)===key(b.c.name)) continue;
+          if(a.c.en && english(a.c.en) && english(a.c.en)===english(b.c.en)) continue;
+          const s=series(a.c.name);
+          if(s && s.base===series(b.c.name)?.base) continue;
+          if(!arrange([...picked,a.c,b.c],fixed)) continue;
+          add(a.c,a.reason);
+          add(b.c,b.reason);
+          return;
+        }
+      }
+      // 한쪽은 이미 충족했거나 두 과목을 함께 넣을 수 없다면 남은 학점이 많은 쪽부터 본다.
+      const order=open.map((x,i)=>({area:x.area,options:choices[i]}))
+        .sort((a,b)=>weight.get(b.area)-weight.get(a.area));
+      for(const {options} of order) if(options.some(m=>add(m.c,m.reason))) break;
+    }
+    if(partner) coverBoth();
     for(const base of [chapel,training]){
-      before=audit(done);
-      const x=generals(before).find(x=>base(x.c));
+      const x=generals(audit(done)).find(x=>base(x.c));
       if(x) add(x.c,x.reason);
     }
-    // 두 전공이면 남은 학점에 비해 덜 담은 트랙부터 한 과목씩 번갈아 담는다.
-    const fixedCourses=kept.filter(k=>k.section).map(k=>k.section.course);
-    const count=new Map(tracks.map(x=>[x.area,0]));
-    for(const c of [...fixedCourses,...picked]){
-      const area=areaOf(c);
-      if(count.has(area)) count.set(area,count.get(area)+c.credits);
-    }
-    const weight=new Map(tracks.map(x=>[x.area,Math.max(1,leftOf(x.area))]));
     // 기존 분반과 이번에 고른 과목을 합산한다. 직접 등록한 일정, 채플, 공동체훈련은 별도다.
     function mix(){
       const totals={major:0,general:0,extra:0};
@@ -315,10 +345,9 @@ const Timetable = (() => {
       for(let found=true;found && load<limit && mix().major<maxCourses;){
         const before=audit(done);
         found=false;
-        for(const x of tracks.slice().sort((a,b)=>count.get(a.area)/weight.get(a.area)-count.get(b.area)/weight.get(b.area))){
+        for(const x of tracks.slice().sort((a,b)=>share(a)-share(b) || weight.get(b.area)-weight.get(a.area))){
           const pick=majors(before,x.area,early).find(m=>load+m.c.credits<=cap && add(m.c,m.reason));
           if(!pick) continue;
-          count.set(x.area,count.get(x.area)+pick.c.credits);
           found=true;
           break;
         }
@@ -361,11 +390,34 @@ const Timetable = (() => {
     const chosen=arrange(picked,fixed,true,ratings)||[];
     // 지금 진도까지의 과목인데 같은 이름의 과목을 시간표에서 찾지 못한 전공 과목
     const absent=rows.filter(r=>{
+      if(partner && !assigned(r.area)) return false;
       const place=placeOf(r);
       return place && place.half===half && (place.year-1)*2+place.half<=target.get(r.area) && !r.blocked.length
         && !r.names.some(n=>find(n,tracks.find(x=>x.area===r.area)));
     }).map(r=>r.name);
-    return {counts:mix(),progress:progress.map(({track:x,...pace})=>({name:x.group,track:x.name,...pace})),items:chosen.map(s=>({id:s.id})),reasons,absent,index,year:Math.ceil(index/2),half:index%2?1:2,load,limit,
+    function missingReason(x){
+      if(!weight.get(x.area)) return "이수한 과목과 수강 계획으로 전공 목표 학점을 채웠습니다.";
+      const matching=[...roadmap].filter(([c,r])=>r.area===x.area && !taken(c));
+      if(!matching.length){
+        const pending=rows.filter(r=>r.area===x.area && !r.blocked.length && !r.names.some(n=>find(n,x)))
+          .sort((a,b)=>a.year-b.year || Number(placeOf(b)?.half===half)-Number(placeOf(a)?.half===half)
+            || Number(b.must)-Number(a.must)).slice(0,3).map(r=>r.name);
+        return pending.length?"이번 개설 자료에서 전공 분반을 찾지 못했습니다. HISNet에서 "+pending.join(", ")+" 등의 개설 여부를 확인하세요."
+          :"이수 내역과 수강 계획을 제외한 전공 후보가 없습니다.";
+      }
+      const options=matching.filter(([c,r])=>eligible(c,r));
+      if(!options.length) return "현재 진도와 선수 조건에 맞는 전공 분반을 찾지 못했습니다.";
+      if(options.every(([c])=>c.sections.every(s=>overlap(s.blocks,fixed)))) return "모든 후보 분반이 기존 일정과 겹칩니다.";
+      if(items.length+picked.length>=MAX_ITEMS || options.every(([c])=>load+c.credits>limit))
+        return "남은 학점이나 시간표의 빈자리가 부족합니다.";
+      return "다른 추천 과목과 함께 배치할 수 있는 분반을 찾지 못했습니다.";
+    }
+    const breakdown=progress.map(({track:x,...pace})=>{
+      const count=inArea(x.area).length;
+      return {name:x.group,track:x.name,...pace,count,credits:assigned(x.area),
+        notice:partner && !count?missingReason(x):""};
+    });
+    return {counts:mix(),progress:breakdown,items:chosen.map(s=>({id:s.id})),reasons,absent,index,year:Math.ceil(index/2),half:index%2?1:2,load,limit,
       askEnglish:needEnglish && passedStep<0 && p.admissionYear>=2015};
   }
 
