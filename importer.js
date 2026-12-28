@@ -124,6 +124,21 @@ const GradeImport=(()=>{
     }
     return lines.join("\n");
   }
+  // 원본의 성적 칸만 3배 확대한다. 읽지 못하면 명암을 조정한 표에서 원래 배율로 재시도한다.
+  async function readGradeCell(cell,band,image,table,recognize){
+    for(const [source,scale] of [[image,3],[table,1]]){
+      const k=(source.naturalWidth||source.width)/table.width;
+      const w=Math.round(band.width*.047*k),h=Math.round(band.width*.024*k);
+      if(w<1 || h<1) continue;
+      const x=Math.round((band.left+band.width*.75)*k-w/2),y=Math.round(band.y*k-h/2);
+      cell.width=w*scale;
+      cell.height=h*scale;
+      cell.getContext("2d").drawImage(source,x,y,w,h,0,0,cell.width,cell.height);
+      const grade=Transcript.gradeOf(await recognize(cell));
+      if(grade) return grade;
+    }
+    return "";
+  }
   function setup({areas,terms,options,profile,save}){
     const dialog=$("importer"), picker=$("transcript-files"), zone=$("drop-zone");
     const output=$("scan-results"), status=$("scan-status"), error=$("scan-error");
@@ -306,7 +321,18 @@ const GradeImport=(()=>{
             const second=await read();
             data=Transcript.parse(text,s.profile,Transcript.aligned(first,second));
             const grid=Transcript.historyGrid(bands,first,second,s.profile);
-            if(grid.length && grid.length>=data.length) data=grid;
+            if(grid.length && grid.length>=data.length){
+              // 이미 읽힌 등급을 다시 판독하면 작은 P 등이 다른 등급으로 바뀔 수 있다.
+              const missing=grid.map((row,j)=>row.grade?-1:j).filter(j=>j>=0);
+              const cell=el("canvas"),grades=[];
+              const recognize=async crop=>(await wait(worker.recognize(crop,{tessedit_pageseg_mode:"7"},{text:true}))).data.text;
+              for(const [n,j] of missing.entries()){
+                if(!active(s)) return;
+                phase=(i+1)+" / "+files.length+"장 · 성적 확인 중 ("+(n+1)+"/"+missing.length+")";
+                grades[j]=await readGradeCell(cell,bands[j],img,canvas,recognize);
+              }
+              data=missing.length?Transcript.historyGrid(bands,first,second,s.profile,grades):grid;
+            }
           }
           canvas.width=canvas.height=0;
           if(!active(s)) return;
@@ -355,5 +381,5 @@ const GradeImport=(()=>{
     };
     return {open};
   }
-  return {setup,preprocess,restoreDecimals};
+  return {setup,preprocess,restoreDecimals,readGradeCell};
 })();

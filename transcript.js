@@ -155,7 +155,7 @@ const Transcript = (() => {
     return {name,type,area,credits,grade,semester:year+"년 "+half+"학기",code};
   }
   // 두 인식 결과를 글자 위치로 합친다. 읽지 못한 행도 별도의 검토 항목으로 유지한다.
-  function historyGrid(bands,first,second,profile){
+  function historyGrid(bands,first,second,profile,cellGrades=[]){
     const catalog=typeof OFFERINGS==="undefined"?[]:OFFERINGS.courses;
     const words=tsv=>tsv.split("\n").map(s=>s.split("\t")).filter(a=>a[0]==="5")
       .map(a=>({x:+a[6]+a[8]/2,y:+a[7]+a[9]/2,text:a[11]||""}));
@@ -186,7 +186,10 @@ const Transcript = (() => {
       const name=course?.[1]||raw;
       const corrected=course && (!byCode || Planner.key(raw)!==Planner.key(name));
       const area=areaOf(type,name,profile) || (course?.[4] && !/^전/.test(type)?"general":"");
-      const grade=values(6).map(s=>gradeOf(s.replace(/^([ABCD])O?D$/,(_,letter)=>letter+"0"))).find(Boolean)||"";
+      const tableGrade=values(6).map(s=>gradeOf(s.replace(/^([ABCD])O?D$/,(_,letter)=>letter+"0"))).find(Boolean)||"";
+      // 동일한 행에서 유효한 두 등급이 충돌하면 사용자가 원본을 확인하도록 비운다.
+      const cellGrade=cellGrades[index];
+      const grade=tableGrade && cellGrade && tableGrade!==cellGrade?"":tableGrade||cellGrade||"";
       const credits=values(5).map(s=>creditOf(s.replace(/\(.*$/,"").replace(/^05$/,"0.5").replace(/^[OQ]$/,"0"))).find(Boolean)??"";
       const semester=year && half?year+"년 "+half+"학기":"학기 확인 · "+(index+1)+"번째 행";
       return {name,type,code,area,credits,grade,semester,review:!!corrected || !year || !half || !isCode(code) || !name || !credits || !grade || !area};
@@ -268,5 +271,5 @@ const Transcript = (() => {
     Academic.validate({...profile,courses});
     return {courses,updated};
   }
-  return {parse,historyGrid,aligned,merge,grades};
+  return {parse,historyGrid,gradeOf,aligned,merge,grades};
 })();

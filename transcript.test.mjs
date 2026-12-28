@@ -130,3 +130,22 @@ test("셀 위치로 오독된 학기·코드와 소수점을 복구하고 OCR에
   assert.notEqual(rows[2].semester,rows[3].semester);
   assert.deepEqual(T.historyGrid(bands,{tsv:""},{tsv:""},profile),[]);
 });
+
+test("원본 성적 칸을 3배 확대하고 실패하면 전처리 표에서 재시도",async()=>{
+  const draws=[],cell={getContext:()=>({drawImage:(...args)=>draws.push(args)})};
+  const band={left:10,width:1000,y:100},img={naturalWidth:510},table={width:1020};
+  const read=async(...texts)=>G.readGradeCell(cell,band,img,table,async()=>texts.shift());
+  assert.equal(await read("AO\n"),"A0");
+  assert.deepEqual(draws[0],[img,368,44,24,12,0,0,72,36]);
+  assert.equal(await read("3","p"),"P");
+  assert.deepEqual(draws[2],[table,737,88,47,24,0,0,47,24]);
+  assert.equal(await read("AQ","3"),"");
+});
+
+test("성적 보완은 해당 행만 적용하며 서로 다른 등급이면 자동 확정하지 않음",()=>{
+  const bands=[20,53,86].map(y=>({y,width:1000,left:0}));
+  const tsv=bands.flatMap(({y},j)=>["교필","2023","1","GEK9100"+j,"실습"+j,"2",["AQ","3","B+"][j]]
+    .map((v,i)=>[5,1,1,1,1,i+1,[30,90,150,238,400,690,750][i]-5,y-5,10,10,90,v].join("\t"))).join("\n");
+  const rows=T.historyGrid(bands,{tsv},{tsv},profile,["A0","P","A+"]);
+  assert.deepEqual(rows.map(r=>[r.grade,r.review]),[["A0",false],["P",false],["",true]]);
+});
