@@ -130,10 +130,37 @@ const Transcript = (() => {
     if(!/[가-힣A-Za-z]/.test(name) || isCode(name) || name.length>150 || (!credits && !grade)) return null;
     return {name,type,credits,grade};
   }
+  // 졸업심사표는 한 영역 안에도 여러 학기가 있다. 연도와 학기는 각 행에서 읽는다.
+  const historyPattern=/^(.{0,16}?)((?:19|20)\d{2})\s+([1-4])\s+([a-z0-9<]{2,6}\s*\d{4,6})\s+(.+)$/i;
+  const historyCells=line=>clean(line).replace(/[_~、]+/g," ").trim().match(historyPattern);
+  function historyRow(line,english,profile){
+    const m=historyCells(line);
+    if(!m) return null;
+    const [,prefix,year,half,rawCode,tail]=m;
+    const alt=historyCells(english||"");
+    const same=alt && alt[2]===year && alt[3]===half;
+    const codes=[rawCode,...(same?[alt[4]]:[])].map(s=>compact(s).toUpperCase());
+    const catalog=typeof OFFERINGS==="undefined"?[]:OFFERINGS.courses;
+    const course=codes.map(code=>catalog.find(c=>c[0]===code)).find(Boolean);
+    const code=course?.[0]||codes.find(c=>isCode(c))||codes[0];
+    const split=s=>s.replace(/\s+/g," ").replace(/([ABCD])\s+\+/gi,"$1+").replace(/(\d)([ABCDPFN])/gi,"$1 $2").match(/^(.+)\s+(\d{1,2}(?:[.,][05])?|[.,]5)(?:\s*[(]\d+(?:\.\d+)?[)])?\s+(\S{1,5})(?:\s+.*)?$/);
+    const cells=split(tail),other=same && split(alt[5]);
+    if(!cells && !course) return null;
+    let name=cells?.[1].trim()||course[1];
+    const type=compact(prefix).replace(/[^\uac00-\ud7a3\d]/g,"");
+    if(course && Planner.key(name)===Planner.key(course[1])) name=course[1];
+    const area=areaOf(type,name,profile) || (course?.[4] && !/^전/.test(type)?"general":"");
+    const grade=gradeOf(cells?.[3]||"") || gradeOf(other?.[3]||"");
+    const credits=creditOf(cells?.[2]||"");
+    return {name,type,area,credits,grade,semester:year+"년 "+half+"학기",code};
+  }
   function parse(text,profile,english=[]){
+    const lines=text.split(/\r?\n/);
+    const history=lines.map((line,i)=>historyRow(line,english[i],profile)).filter(Boolean);
+    if(history.length) return history;
     let head=null,semester="";
     const rows=[];
-    text.split(/\r?\n/).forEach((raw,i)=>{
+    lines.forEach((raw,i)=>{
       const line=clean(raw);
       if(!line) return;
       const title=heading(line);

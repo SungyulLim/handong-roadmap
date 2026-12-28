@@ -94,3 +94,18 @@ test("학점 칸의 분리된 소수점만 복원하고 일반 5학점은 유지
   data[(13*9+5)*4]=data[(13*8+5)*4]=0;
   assert.equal(G.restoreDecimals(first,canvas),"학점\n실습 5  교양필수  .5  P  0");
 });
+
+test("졸업심사 영역별 표에서 학기, 과목명 숫자, 0·0.5학점과 영문 성적을 분리",()=>{
+  const heading="구분 연도 학기 과목코드 과목명 학점(설계) 성적 비고";
+  const rows=T.parse([heading,"교필 _ 2022 1 66<10001 _ 실습(한국어) 1 0 p",
+    "교선필 2023 2 GEK91001 예시 과목 2 8+","합계 : 2 학점","인성및리더십",heading,
+    "교필 2022 1 GEK91002 훈련1 0.5 P","교선필 2023 4 GEK91003 봉사2 1 P",
+    "교선필 2026 3 GCS91004 English Reading and Composition 3 AO","합계 : 4.5 학점"
+  ].join("\n"),profile,["","x 2022 1 GEK10001 test 1 0 P","x 2023 2 GEK91001 test 2 B+"]);
+  assert.deepEqual(rows.map(r=>[r.semester,r.name,r.credits,r.grade]),[
+    ["2022년 1학기","실습(한국어) 1","0","P"],["2023년 2학기","예시 과목","2","B+"],
+    ["2022년 1학기","훈련1","0.5","P"],["2023년 4학기","봉사2","1","P"],
+    ["2026년 3학기","English Reading and Composition","3","A0"]]);
+  assert.ok(rows.every(r=>r.area==="general"));
+  assert.equal(rows[0].code,"GEK10001");
+});

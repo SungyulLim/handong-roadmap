@@ -131,6 +131,7 @@ const GradeImport=(()=>{
       const grade=field("select","성적","grade",options([["","성적"],...Transcript.grades.map(g=>[g,g])]));
       grade.value=item.grade||"";
       const tip=el("small","scan-tip");
+      if(item.code) row.dataset.code=item.code;
       row.append(check,name,area,credits,grade,tip);
       box.append(row);
       if(item.name && !Roadmap.catalog.has(item.name)){
@@ -168,7 +169,7 @@ const GradeImport=(()=>{
         const tip=row.querySelector(".scan-tip");
         const duplicate=pick.checked && seen.has(key);
         const missing=!key || !item.grade || !item.area || item.credits==="" || !row.querySelector(".credits").validity.valid;
-        const notes=[];
+        const notes=row.dataset.code?[row.dataset.code]:[];
         if(existing) notes.push(existing.status==="planned"?"기존 수강 계획을 이수 기록으로 변경":"기존 기록 있음 · 선택하면 교체");
         if(duplicate) notes.push("과목 중복 · 한 행만 선택하세요");
         if(missing) notes.push("입력 확인");
@@ -200,6 +201,12 @@ const GradeImport=(()=>{
     }
     function review(section,rows){
       const groups=new Map();
+      if(rows.some(r=>r.code)){
+        const passed=rows.filter(r=>r.grade && !Academic.failed(r) && r.credits!=="");
+        const total=passed.reduce((n,r)=>n+Number(r.credits),0);
+        section.append(el("p","note","이수 "+passed.length+"과목 · "+total+"학점 · 전체 "+rows.length+"행 인식"));
+        rows.sort((a,b)=>a.semester.localeCompare(b.semester));
+      }
       for(const row of rows){
         if(!groups.has(row.semester)) groups.set(row.semester,[]);
         groups.get(row.semester).push(row);
@@ -255,7 +262,7 @@ const GradeImport=(()=>{
           const first=await read();
           const text=restoreDecimals(first,canvas);
           let data=Transcript.parse(text,s.profile);
-          if(data.some(r=>!r.grade)){
+          if(data.some(r=>r.code || !r.grade)){
             phase=(i+1)+" / "+files.length+"장 · 성적 다시 읽는 중";
             await wait(worker.reinitialize("eng"));
             data=Transcript.parse(text,s.profile,Transcript.aligned(first,await read()));
@@ -276,7 +283,7 @@ const GradeImport=(()=>{
         s.stop=null;
         if(active(s)){
           busy=choose.disabled=false;
-          status.textContent=rows().length?"인식 결과를 확인하고 각 사진의 등록 학기를 선택하세요.":"";
+          status.textContent=rows().length?"이수 내역을 확인한 뒤 휴학과 계절학기를 고려해 각 그룹의 등록 학기를 선택하세요.":"";
           refresh();
         }
       }
