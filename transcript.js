@@ -154,9 +154,49 @@ const Transcript = (() => {
     const credits=creditOf(cells?.[2]||"");
     return {name,type,area,credits,grade,semester:year+"년 "+half+"학기",code};
   }
+  // 두 인식 결과를 글자 위치로 합친다. 읽지 못한 행도 별도의 검토 항목으로 유지한다.
+  function historyGrid(bands,first,second,profile){
+    const catalog=typeof OFFERINGS==="undefined"?[]:OFFERINGS.courses;
+    const words=tsv=>tsv.split("\n").map(s=>s.split("\t")).filter(a=>a[0]==="5")
+      .map(a=>({x:+a[6]+a[8]/2,y:+a[7]+a[9]/2,text:a[11]||""}));
+    const sources=[words(first.tsv),words(second.tsv)];
+    let anchors=0;
+    const rows=bands.map(({left,width,y},index)=>{
+      const [ko,en]=sources.map(list=>{
+        const cells=Array.from({length:7},()=>[]);
+        for(const word of list){
+          if(Math.abs(word.y-y)>width*.015) continue;
+          const x=(word.x-left)/width;
+          const col=[.059,.119,.178,.296,.662,.721,.78].findIndex(edge=>x<edge);
+          if(col>=0) cells[col].push(word);
+        }
+        return cells.map((cell,i)=>cell.sort((a,b)=>a.x-b.x).map(w=>w.text).join(i===4?" ":"")
+          .replace(/[_~、ㆍ]+/g,"").trim());
+      });
+      const values=i=>[ko[i],en[i]].map(s=>s.toUpperCase());
+      const year=values(1).find(s=>/^(19|20)\d{2}$/.test(s));
+      const half=values(2).map(s=>s.replace(/^[ㅣI|L!]$/,"1")).find(s=>/^[1-4]$/.test(s));
+      const codes=values(3).map(s=>s.replace(/^([A-Z]{3})(.{5})$/,(_,p,n)=>p+n.replace(/[IL!|]/g,"1").replace(/O/g,"0")));
+      const type=ko[0],raw=ko[4].replace(/\s+/g," ");
+      const byCode=codes.map(code=>catalog.find(c=>c[0]===code)).find(Boolean);
+      const matches=!byCode && raw?catalog.filter(c=>Planner.key(c[1])===Planner.key(raw)):[];
+      const course=byCode || (matches.length===1?matches[0]:null);
+      const code=course?.[0]||codes.find(isCode)||codes[0];
+      if(year && half && isCode(code)) anchors++;
+      const name=course?.[1]||raw;
+      const corrected=course && (!byCode || Planner.key(raw)!==Planner.key(name));
+      const area=areaOf(type,name,profile) || (course?.[4] && !/^전/.test(type)?"general":"");
+      const grade=values(6).map(s=>gradeOf(s.replace(/^([ABCD])O?D$/,(_,letter)=>letter+"0"))).find(Boolean)||"";
+      const credits=values(5).map(s=>creditOf(s.replace(/\(.*$/,"").replace(/^05$/,"0.5").replace(/^[OQ]$/,"0"))).find(Boolean)??"";
+      const semester=year && half?year+"년 "+half+"학기":"학기 확인 · "+(index+1)+"번째 행";
+      return {name,type,code,area,credits,grade,semester,review:!!corrected || !year || !half || !isCode(code) || !name || !credits || !grade || !area};
+    });
+    return anchors?rows:[];
+  }
   function parse(text,profile,english=[]){
     const lines=text.split(/\r?\n/);
-    const history=lines.map((line,i)=>historyRow(line,english[i],profile)).filter(Boolean);
+    const history=lines.map((line,i)=>historyRow(line,english[i],profile) ||
+      (english[i] && historyRow(english[i],"",profile))).filter(Boolean);
     if(history.length) return history;
     let head=null,semester="";
     const rows=[];
@@ -228,5 +268,5 @@ const Transcript = (() => {
     Academic.validate({...profile,courses});
     return {courses,updated};
   }
-  return {parse,aligned,merge,grades};
+  return {parse,historyGrid,aligned,merge,grades};
 })();

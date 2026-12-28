@@ -16,7 +16,39 @@ const GradeImport=(()=>{
       document.head.append(script);
     });
   }
-  // 표 테두리처럼 길게 이어진 선만 제거한다. 원본 미리보기에는 적용하지 않는다.
+  // 졸업심사 표의 긴 테두리로 좌우 여백을 보정한다. 연도·코드·과목명 앞부분에
+  // 동시에 글자가 있는 띠만 남겨 가운데 정렬된 열 제목과 오른쪽 합계를 뺀다.
+  function historyBands(gray,w,h){
+    let left=0,width=0;
+    for(let y=0;y<h;y++){
+      let start=-1,end=0,count=0;
+      for(let x=0;x<w;x++){
+        if(gray[y*w+x]>=241) continue;
+        if(start<0) start=x;
+        end=x;count++;
+      }
+      if(count>w*.65 && end-start>width){left=start;width=end-start}
+    }
+    if(!width) return [];
+    const spans=[[.069,.11],[.19,.285],[.303,.39]].map(pair=>pair.map(f=>Math.round(left+width*f)));
+    const bands=[];
+    let last=-Infinity;
+    for(let y=0;y<h;y++){
+      let bits=0;
+      spans.forEach(([a,b],i)=>{
+        let n=0;
+        for(let x=a;x<b;x++) if(gray[y*w+x]<161) n++;
+        if(n && n<(b-a)*.9) bits|=1<<i;
+      });
+      if(!bits) continue;
+      if(y-last>width*.006) bands.push({top:y,bits:0});
+      const band=bands.at(-1);
+      band.bottom=last=y;
+      band.bits|=bits;
+    }
+    return bands.filter(b=>b.bits===7 && b.bottom-b.top>width*.005 && b.bottom-b.top<width*.029)
+      .map(b=>({left,width,y:(b.top+b.bottom)/2}));
+  }
   function preprocess(canvas,image){
     const ratio=Math.min(2,1800/image.naturalWidth,3400/image.naturalHeight);
     const w=canvas.width=Math.max(1,Math.round(image.naturalWidth*ratio));
@@ -50,10 +82,12 @@ const GradeImport=(()=>{
         }
       }
     }
+    const bands=historyBands(gray,w,h);
     eraseLines(h,w,w,1);
     eraseLines(w,h,1,w);
     for(let i=0;i<gray.length;i++) data[4*i]=data[4*i+1]=data[4*i+2]=gray[i];
     ctx.putImageData(pixels,0,0);
+    return bands;
   }
   // OCR이 .5의 점을 누락하면 학점 열의 숫자 왼쪽 아래에 분리된 점이 있는지 확인한다.
   function restoreDecimals(first,canvas){
@@ -132,6 +166,7 @@ const GradeImport=(()=>{
       grade.value=item.grade||"";
       const tip=el("small","scan-tip");
       if(item.code) row.dataset.code=item.code;
+      if(item.review) row.dataset.review="1";
       row.append(check,name,area,credits,grade,tip);
       box.append(row);
       if(item.name && !Roadmap.catalog.has(item.name)){
@@ -170,6 +205,7 @@ const GradeImport=(()=>{
         const duplicate=pick.checked && seen.has(key);
         const missing=!key || !item.grade || !item.area || item.credits==="" || !row.querySelector(".credits").validity.valid;
         const notes=row.dataset.code?[row.dataset.code]:[];
+        if(row.dataset.review) notes.push("원본 대조 필요");
         if(existing) notes.push(existing.status==="planned"?"기존 수강 계획을 이수 기록으로 변경":"기존 기록 있음 · 선택하면 교체");
         if(duplicate) notes.push("과목 중복 · 한 행만 선택하세요");
         if(missing) notes.push("입력 확인");
@@ -205,6 +241,8 @@ const GradeImport=(()=>{
         const passed=rows.filter(r=>r.grade && !Academic.failed(r) && r.credits!=="");
         const total=passed.reduce((n,r)=>n+Number(r.credits),0);
         section.append(el("p","note","이수 "+passed.length+"과목 · "+total+"학점 · 전체 "+rows.length+"행 인식"));
+        const flagged=rows.filter(r=>r.review).length;
+        if(flagged) section.append(el("p","error",flagged+"개 행은 원본과 대조해 주세요. 학기를 읽지 못한 행은 따로 표시했습니다."));
         rows.sort((a,b)=>a.semester.localeCompare(b.semester));
       }
       for(const row of rows){
@@ -254,7 +292,7 @@ const GradeImport=(()=>{
           try{await wait(img.decode())}catch{error.textContent="열 수 없는 이미지가 있습니다. 다른 사진을 선택하세요.";continue}
           if(!active(s)) return;
           const canvas=el("canvas");
-          preprocess(canvas,img);
+          const bands=preprocess(canvas,img);
           const opts={tessedit_pageseg_mode:"6",preserve_interword_spaces:"1"};
           const read=async()=> (await wait(worker.recognize(canvas,opts,{text:true,tsv:true}))).data;
           phase=(i+1)+" / "+files.length+"장 · 과목 읽는 중";
@@ -262,10 +300,13 @@ const GradeImport=(()=>{
           const first=await read();
           const text=restoreDecimals(first,canvas);
           let data=Transcript.parse(text,s.profile);
-          if(data.some(r=>r.code || !r.grade)){
+          if((bands.length && /연도|과목코드|20\d\d/.test(text)) || data.some(r=>r.code || !r.grade)){
             phase=(i+1)+" / "+files.length+"장 · 성적 다시 읽는 중";
             await wait(worker.reinitialize("eng"));
-            data=Transcript.parse(text,s.profile,Transcript.aligned(first,await read()));
+            const second=await read();
+            data=Transcript.parse(text,s.profile,Transcript.aligned(first,second));
+            const grid=Transcript.historyGrid(bands,first,second,s.profile);
+            if(grid.length && grid.length>=data.length) data=grid;
           }
           canvas.width=canvas.height=0;
           if(!active(s)) return;

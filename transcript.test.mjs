@@ -109,3 +109,24 @@ test("졸업심사 영역별 표에서 학기, 과목명 숫자, 0·0.5학점과
   assert.ok(rows.every(r=>r.area==="general"));
   assert.equal(rows[0].code,"GEK10001");
 });
+
+test("셀 위치로 오독된 학기·코드와 소수점을 복구하고 OCR에서 사라진 행도 검토용으로 유지",()=>{
+  const bands=[20,53,86,119].map(y=>({y,width:1000,left:0}));
+  const cells=(y,values)=>values.map((v,i)=>[5,1,1,1,1,i+1,[30,90,150,238,400,690,750][i]-5,y-5,10,10,90,v].join("\t")).join("\n");
+  const first={tsv:[cells(20,["교필","2022","ㅣ","GEKIO009","실습 1","05","P"]),
+    cells(53,["교선","2023","2","깨짐","교양 예시","3","8+"]),
+    cells(119,["교선","2024","?","GEK91007","과목명","2","A0"])].join("\n")};
+  const second={tsv:cells(53,["","2023","2","GEK91001","","3","B+"])};
+  const rows=T.historyGrid(bands,first,second,profile);
+  assert.equal(rows.length,4);
+  assert.equal(rows[0].semester,"2022년 1학기");
+  assert.equal(rows[0].code,"GEK10009");
+  assert.equal(rows[0].credits,"0.5");
+  assert.equal(rows[1].name,"교양 예시");
+  assert.equal(rows[1].grade,"B+");
+  assert.equal(rows[2].review,true);
+  assert.equal(rows[2].name,"");
+  assert.equal(rows[3].review,true);
+  assert.notEqual(rows[2].semester,rows[3].semester);
+  assert.deepEqual(T.historyGrid(bands,{tsv:""},{tsv:""},profile),[]);
+});
