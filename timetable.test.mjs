@@ -10,6 +10,9 @@ const profile=(patch={})=>({admissionYear:2022,semesters:4,major:"csee",track:3,
   ...patch,targets:{degree:{mode:"solo",second:""},...patch.targets}});
 const picked=r=>r.items.map(i=>T.sections.get(i.id).course.name);
 // 추천기의 비트 연산과 독립적으로 실제 분반의 교시 문자열을 검사한다.
+function checkNoFirst(items,context){
+  for(const item of items) assert.doesNotMatch(T.resolve(item).section?.slots||"",/[월화수목금토]1(?!\d)/,context);
+}
 function checkLunch(items,context){
   const slots=new Set(items.flatMap(i=>T.resolve(i).section?.slots.match(/[월화수목금토](?:10|[1-9])/g)||[]));
   for(const d of T.DAYS) assert(!(slots.has(d+"3") && slots.has(d+"4")),context+" "+d);
@@ -99,6 +102,7 @@ test("모든 트랙과 학기에서 겹침과 학점 초과가 없음",()=>{
     assert(r.items.length && r.load<=18,t.code);
     assert(maxRun(r.items)<=3,t.code);
     checkLunch(r.items,t.code);
+    checkNoFirst(r.items,t.code);
     all.forEach((a,i)=>all.slice(i+1).forEach(b=>assert(!T.overlap(a.blocks,b.blocks),t.code)));
   }
 });
@@ -230,6 +234,7 @@ test("컴퓨터공학과 조합할 수 있는 모든 2전공 트랙을 18·21학
     assert.equal(r.load,limit,context);
     assert(maxRun(r.items)<=3,context);
     checkLunch(r.items,context);
+    checkNoFirst(r.items,context);
     assert.equal(a.count+b.count,r.counts.major,context);
     assert(a.count>0 && a.goal===5 && b.starting,context);
     assert(r.counts.major>=4 && r.counts.major<=5 && r.counts.general>=2 && r.counts.general<=3,context);
@@ -256,7 +261,10 @@ test("컴퓨터공학과 조합할 수 있는 모든 2전공 트랙을 18·21학
 
 test("컴퓨터공학 33 + 전자공학 33은 공통 입문을 중복하지 않고 전자공학 기초를 배치",()=>{
   const p=doubleProfile("csee-1",basics,"paired");
-  const r=T.recommend(p);
+  const late=T.recommend(p);
+  assert(late.reasons.has("ECE20064") && !late.reasons.has("ECE20065"));
+  checkNoFirst(late.items);
+  const r=T.recommend(p,[],18,{allowFirstPeriod:true});
   assert.deepEqual(r.progress.map(x=>x.count),[2,2]);
   for(const code of ["ECE20064","ECE20065"]) assert(r.items.some(i=>i.id.startsWith(code+"-")));
   assert(!picked(r).includes("통신이론"));
@@ -267,7 +275,8 @@ test("컴퓨터공학 33 + 전자공학 33은 공통 입문을 중복하지 않�
 });
 
 test("두 전공의 진도와 기존 분반, 부족 학점, 이미 채운 전공을 따로 반영",()=>{
-  const recommend=(courses,items=[])=>T.recommend(doubleProfile("biz-1",courses),items);
+  // 기존 학점 배분 비교에 쓰는 모든 분반을 열어 둔다.
+  const recommend=(courses,items=[])=>T.recommend(doubleProfile("biz-1",courses),items,18,{allowFirstPeriod:true});
   const both=[...basics,...business];
   const existing=recommend(both,[{id:"ECE30021-01"}]);
   assert.deepEqual(existing.progress.map(x=>[x.goal,x.count,x.credits]),[[5,2,6],[3,2,6]]);
@@ -291,11 +300,11 @@ test("디자인 로드맵에 나온 GLS 과목은 담아 둔 경우에도 교양
 });
 
 const plan=(name,area)=>course(name,area,3,{term:13,status:"planned",grade:""});
-function withPlan(code,name,done=[]){
+function withPlan(code,name,done=[],options={}){
   const t=P.find(code);
   return T.recommend(profile({major:t.major,track:t.track,semesters:6,
     targets:{degree:{mode:P.choices(2022,t)[0].mode,second:""}},
-    courses:[...done.map(n=>course(n,t.area)),plan(name,t.area)]}));
+    courses:[...done.map(n=>course(n,t.area)),plan(name,t.area)]}),[],18,options);
 }
 
 test("편람 선이수는 F·NP, 이번 계획, 이후 계획으로 대체하지 않으며 기존 분반을 지우지 않음",()=>{
@@ -321,7 +330,9 @@ test("편람 선이수는 F·NP, 이번 계획, 이후 계획으로 대체하지
 test("전자공학 실습은 논리설계와 회로이론을 이미 들었거나 같은 시간표에 담아야 함",()=>{
   const lab=plan("기초회로 및 논리실습","csee:전자공학"), theory=plan("회로이론","csee:전자공학");
   for(const plans of [[lab,theory],[theory,lab]]){
-    const r=T.recommend(doubleProfile("csee-1",[...basics,...plans]));
+    const p=doubleProfile("csee-1",[...basics,...plans]);
+    assert(T.recommend(p).checks.some(x=>x.name===lab.name && x.reason.includes("1교시")));
+    const r=T.recommend(p,[],18,{allowFirstPeriod:true});
     assert.match(r.reasons.get("ECE20065"),/회로이론 병수/);
     assert(picked(r).includes("회로이론"));
   }
@@ -351,9 +362,9 @@ test("경제학 필수 조건은 경제학입문과 경제수학 또는 Calculus
 test("AI융합·국제어문·공간환경·창의융합의 선수 조건과 커뮤니케이션 권장을 구별",()=>{
   for(const [tag,name,prior] of [["ai-2","빅데이터 분석","빅데이터개론"],["intl-3","Syntactic Analysis of Modern English","언어학개론"],
       ["space-1","건축설계3","건축설계2"],["convergence-3","교육심리","교육학개론"]]){
-    const r=withPlan(tag,name);
+    const r=withPlan(tag,name,[],{allowFirstPeriod:true});
     assert(!picked(r).includes(name) && r.checks.some(x=>x.name===name && x.reason.includes(prior)),tag);
-    assert(picked(withPlan(tag,name,[prior])).includes(name),tag);
+    assert(picked(withPlan(tag,name,[prior],{allowFirstPeriod:true})).includes(name),tag);
   }
   const law=T.recommend(doubleProfile("law-3"));
   assert(picked(law).includes("법학입문") && law.progress[1].count>0);
@@ -506,4 +517,33 @@ test("수요일 3교시 시각과 개인 일정을 반영하고 다른 요일의
   assert(r.reasons.has("GCS10011"));
   assert(!r.items.some(i=>T.resolve(i).section.slots.includes("수4")));
   assert(T.recommend(p,[work],18,{allowNoLunch:true}).items.some(i=>T.resolve(i).section.slots.includes("수4")));
+});
+
+test("1교시 허용은 명시적으로 체크한 경우만 적용하며 점심·연강 설정과 독립적",()=>{
+  const p=profile({semesters:6,courses:[plan("토론과 발표","general")]}); // 월1·2
+  for(const allowFirstPeriod of [undefined,false,"true",true]){
+    for(const allowLongRuns of [false,true]) for(const allowNoLunch of [false,true]){
+      const r=T.recommend(p,[],18,{allowFirstPeriod,allowLongRuns,allowNoLunch});
+      assert.equal(r.reasons.has("GCS10015"),allowFirstPeriod===true);
+      if(allowFirstPeriod!==true){
+        checkNoFirst(r.items);
+        assert(r.checks.some(x=>x.name==="토론과 발표" && x.kind==="계획 보류" && x.reason.includes("1교시")));
+      }
+      if(!allowNoLunch) checkLunch(r.items);
+      if(!allowLongRuns) assert(maxRun(r.items)<=3);
+    }
+  }
+});
+
+test("강의평이 높아도 1교시 분반 대신 다른 분반을 선택하고 기존 1교시는 유지",()=>{
+  const p=profile({semesters:6,courses:[...basics,plan("모바일 앱 개발",cs)],
+    targets:{timetable:{tables:[{name:"a",term:T.term,items:[]}],active:0,ratings:{"ECE30002-01":5,"ECE30002-02":1}}}});
+  const r=T.recommend(p);
+  assert(r.items.some(i=>i.id==="ECE30002-02"));
+  const fixed=[{id:"GCS10007-01"}]; // 월1·목1
+  const kept=T.recommend(p,fixed);
+  assert.deepEqual(kept.existingFirstDays,["월","목"]);
+  checkNoFirst(kept.items);
+  assert(kept.items.length && kept.items.every(i=>!T.clash(fixed,i)));
+  assert.deepEqual(fixed,[{id:"GCS10007-01"}]);
 });

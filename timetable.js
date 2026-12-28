@@ -28,6 +28,8 @@ const Timetable = (() => {
   const lunchMask=(1<<2)|(1<<3); // 3·4교시
   const noLunch=mask=>(mask & lunchMask)===lunchMask;
   function conflictsWithLimits(days,day,mask,limits){
+    // 새로 담는 분반의 모든 요일을 검사한다. 기존 시간표의 1교시는 그대로 둔다.
+    if(limits.skipFirst && (mask & 1)) return true;
     const before=days[day]||0, after=before|mask;
     if(limits.capRuns && longRuns(after)!==longRuns(before)) return true;
     const personal=limits.personal[day]||0;
@@ -226,7 +228,7 @@ const Timetable = (() => {
 
   // 목표 학점을 전공과 교양으로 나눠, 전공은 트랙 추천 과목에서 교양은 부족한 졸업 요건과 트랙 추천 교양에서 고른다.
   // 이미 담은 일정은 그대로 두고 빈 시간에만 넣는다.
-  function recommend(p,items=[],limit=18,{allowLongRuns=false,allowNoLunch=false}={}){
+  function recommend(p,items=[],limit=18,{allowLongRuns=false,allowNoLunch=false,allowFirstPeriod=false}={}){
     const stats=Planner.progress(p), {rule,completed,plans}=stats, {t,partner}=rule;
     const index=p.semesters+1, half=+OFFERINGS.term.at(-1), year=Math.min(4,Math.ceil(index/2));
     const next=p.semesters*2+1;
@@ -245,7 +247,9 @@ const Timetable = (() => {
       }
     }
     const capRuns=allowLongRuns!==true, keepLunch=allowNoLunch!==true;
-    const periodLimit=capRuns||keepLunch?{occupied,personal,capRuns,keepLunch}:null;
+    const skipFirst=allowFirstPeriod!==true;
+    const periodLimit=capRuns||keepLunch||skipFirst?{occupied,personal,capRuns,keepLunch,skipFirst}:null;
+    const existingFirstDays=[...DAYS].filter(day=>occupied[day]&1);
     const existingNoLunchDays=[...DAYS].filter(day=>noLunch(occupied[day]|personal[day]));
     const existingLongDays=Object.keys(occupied).filter(day=>longRuns(occupied[day]));
     const rows=Planner.recommend(p,stats);
@@ -335,10 +339,13 @@ const Timetable = (() => {
         if(periodLimit && planned.includes(c)){
           const fits=limits=>arrange([...picked,c],fixed,limits);
           if(fits(null)){
-            const lunch=keepLunch && (!capRuns || !fits({...periodLimit,capRuns:false}));
-            const runs=capRuns && (!keepLunch || !fits({...periodLimit,keepLunch:false}));
-            planLimits.set(c,lunch && !runs?"3·4교시 중 한 교시를 점심시간으로 비워두기 위해 보류했습니다.":
-              runs && !lunch?"4연강 이상이 되어 보류했습니다.":"점심시간과 최대 3연강 조건을 함께 만족하는 분반이 없습니다.");
+            const only={...periodLimit,skipFirst:false,keepLunch:false,capRuns:false};
+            const causes=[];
+            if(skipFirst && !fits({...only,skipFirst:true})) causes.push("1교시 제외");
+            if(keepLunch && !fits({...only,keepLunch:true})) causes.push("점심시간 확보");
+            if(capRuns && !fits({...only,capRuns:true})) causes.push("4연강 이상 제외");
+            planLimits.set(c,causes.length?causes.join(" · ")+" 조건으로 보류했습니다.":
+              "선택한 시간 조건을 함께 만족하는 분반이 없습니다.");
           }
         }
         rejected.add(c);
@@ -619,7 +626,9 @@ const Timetable = (() => {
       const options=matching.filter(([c,r])=>eligible(c,r));
       if(!options.length) return "현재 진도와 선수 조건에 맞는 전공 분반을 찾지 못했습니다.";
       if(options.every(([c])=>c.sections.every(s=>overlap(s.blocks,fixed)))) return "모든 후보 분반이 기존 일정과 겹칩니다.";
-      if(keepLunch && options.every(([c])=>!arrange([c],fixed,{...periodLimit,capRuns:false})))
+      if(skipFirst && options.every(([c])=>!arrange([c],fixed,{...periodLimit,capRuns:false,keepLunch:false})))
+        return "기존 일정과 겹치지 않는 분반이 모두 1교시를 포함합니다.";
+      if(keepLunch && options.every(([c])=>!arrange([c],fixed,{...periodLimit,capRuns:false,skipFirst:false})))
         return "기존 일정을 유지하면서 3·4교시 중 한 교시를 점심시간으로 비울 수 있는 분반이 없습니다.";
       if(items.length+picked.length>=MAX_ITEMS || options.every(([c])=>load+c.credits>limit))
         return "남은 학점이나 시간표의 빈자리가 부족합니다.";
@@ -644,7 +653,7 @@ const Timetable = (() => {
       return {name:x.group,track:x.name,...pace,count,credits:assigned(x.area),
         notice:partner && !count?missingReason(x):""};
     });
-    return {counts:mix(),progress:breakdown,checks,existingLongDays,existingNoLunchDays,allowLongRuns:!capRuns,allowNoLunch:!keepLunch,items:chosen.map(s=>({id:s.id})),reasons,absent,index,year:Math.ceil(index/2),half:index%2?1:2,load,limit,
+    return {counts:mix(),progress:breakdown,checks,existingFirstDays,existingLongDays,existingNoLunchDays,allowFirstPeriod:!skipFirst,allowLongRuns:!capRuns,allowNoLunch:!keepLunch,items:chosen.map(s=>({id:s.id})),reasons,absent,index,year:Math.ceil(index/2),half:index%2?1:2,load,limit,
       askEnglish:needEnglish && passedStep<0 && p.admissionYear>=2015};
   }
 
