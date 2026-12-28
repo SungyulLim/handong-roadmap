@@ -35,6 +35,17 @@ const StudentStore = (() => {
     const profile=doc.exists()?Academic.validate(doc.data()):null;
     return {uid:identity.uid,name:identity.displayName || claims.email.split("@")[0],profile};
   }
+  // 학기별 교수 정보는 한동 계정 전용 문서에서 한 번에 읽는다.
+  async function instructors(term){
+    const identity=auth.currentUser;
+    if(!identity) throw new Error(domainError);
+    const doc=await store.getDoc(store.doc(db,"sectionInstructors",term));
+    if(auth.currentUser?.uid!==identity.uid || !doc.exists()) throw new Error("교수 정보가 없습니다.");
+    const names=JSON.parse(doc.data().sections);
+    if(!names || typeof names!=="object" || Array.isArray(names)) throw new Error("교수 정보 형식이 다릅니다.");
+    return new Map(Object.entries(names).filter(([id,name])=>/^[A-Z]{3}\d{5}-\d{2}$/.test(id)
+      && typeof name==="string" && name.trim() && name.length<=100));
+  }
   async function login(){
     const result=await google.signInWithPopup(auth,provider);
     return load(result.user);
@@ -64,6 +75,6 @@ const StudentStore = (() => {
     };
     return messages[e.code] || (/^[가-힣]/.test(e.message)?e.message:"요청에 실패했습니다. 연결 상태를 확인하고 다시 시도하세요.");
   }
-  return {connect,load,login,save,eligible,message,logout:()=>google.signOut(auth),
+  return {connect,load,login,save,instructors,eligible,message,logout:()=>google.signOut(auth),
     observe:listener=>google.onAuthStateChanged(auth,listener)};
 })();

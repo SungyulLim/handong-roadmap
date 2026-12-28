@@ -236,7 +236,7 @@
 <dialog id="tt-search" aria-labelledby="tt-search-h">
   <button type="button" class="close" aria-label="닫기">×</button><h2 id="tt-search-h">과목 추가</h2>
   <div class="tt-filter">
-    <input type="search" id="tt-query" placeholder="과목명이나 과목코드" aria-label="과목명이나 과목코드" autocomplete="off">
+    <input type="search" id="tt-query" placeholder="과목명, 과목코드, 교수명" aria-label="과목명, 과목코드, 교수명" autocomplete="off">
     <select id="tt-area" aria-label="학부·교양 영역"></select>
     <label class="check"><input type="checkbox" id="tt-fit">빈 시간에 맞는 과목만</label>
   </div>
@@ -258,7 +258,7 @@
   <button type="button" class="close" aria-label="닫기">×</button><h2 id="tt-item-h"></h2>
   <div id="tt-item-info"></div>
   <form id="tt-item-form" method="post">
-    <label>메모<input name="memo" maxlength="60" autocomplete="off" placeholder="교수, 강의실 등"></label>
+    <label>메모<input name="memo" maxlength="60" autocomplete="off" placeholder="강의실, 준비물 등"></label>
     <label id="tt-rating">강의평 점수 (5점 만점)<input name="rating" type="number" min="0.5" max="5" step="0.01" inputmode="decimal" placeholder="예: 4.5"></label>
     <p class="error" role="alert"></p>
     <div class="actions"><button type="button" class="btn secondary" id="tt-remove">시간표에서 빼기</button><button class="btn">저장</button></div>
