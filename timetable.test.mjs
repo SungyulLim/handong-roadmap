@@ -9,7 +9,9 @@ const course=(name,area="general",credits=3,patch={})=>({name,area,term:1,credit
 const profile=(patch={})=>({admissionYear:2022,semesters:4,major:"csee",track:3,total:130,version:1,courses:[],
   ...patch,targets:{degree:{mode:"solo",second:""},...patch.targets}});
 const picked=r=>r.items.map(i=>T.sections.get(i.id).course.name);
-const basics=["데이타구조","자바프로그래밍언어","논리설계","컴퓨터구조"].map(n=>course(n,cs));
+const majorBasics=["데이타구조","자바프로그래밍언어","논리설계","컴퓨터구조"].map(n=>course(n,cs));
+const foundations=["C 프로그래밍","이산수학","Calculus 2"].map(n=>course(n));
+const basics=[...majorBasics,...foundations];
 
 test("교시를 시각으로 바꾸고 연속 교시와 수요일 시각을 반영",()=>{
   assert.deepEqual(T.blocks("월1목1"),[{day:"월",start:540,end:615},{day:"목",start:540,end:615}]);
@@ -125,13 +127,13 @@ test("전공과 교양을 함께 담고 교양을 다 채웠으면 전공으로 
     return [major,list.reduce((n,c)=>n+c.credits,0)-major];
   };
   for(const semesters of [2,4,6]) for(const mode of ["solo","standard"]) for(const limit of [12,18]){
-    const [major,general]=split(T.recommend(profile({semesters,courses:basics.slice(0,semesters+1),targets:{degree:{mode,second:mode==="solo"?"":"biz-1"}}}),[],limit));
+    const [major,general]=split(T.recommend(profile({semesters,courses:semesters===2?foundations:basics,targets:{degree:{mode,second:mode==="solo"?"":"biz-1"}}}),[],limit));
     assert(major>=limit/3 && general>=limit/3,[semesters,mode,limit,major,general].join());
   }
   const all=T.recommend(profile({semesters:4,courses:[...basics,...["채플(한국어) 1","채플(한국어) 2","채플(한국어) 3","채플(한국어) 4","채플(한국어) 5","채플(한국어) 6"].map(n=>course(n,"general",0)),
     ...[1,2,3,4,5,6].map(n=>course("공동체리더십훈련"+n,"general",0.5)),course("한동인성교육","general",1),course("사회봉사1","general",1),course("사회봉사2","general",1),
     course("성경의 이해","general",2),course("기독교의 이해","general",2),course("기독교 세계관","general",2),course("교회사의 이해"),
-    course("철학개론"),course("사회학개론"),course("통계학"),course("Calculus 1"),course("Calculus 2"),course("이공계 글쓰기"),course("논리와 비판적 사고"),course("고전강독","general",2),
+    course("철학개론"),course("사회학개론"),course("통계학"),course("Calculus 1"),course("이공계 글쓰기"),course("논리와 비판적 사고"),course("고전강독","general",2),
     course("선형대수학"),course("일반생물학"),course("한국근현대사"),course("교육학개론"),course("환경과 인간")],
     targets:{degree:{mode:"standard",second:""},audit:{eap:true}}}));
   assert(split(all)[0]>=15,picked(all).join());
@@ -194,7 +196,8 @@ test("컴퓨터공학과 조합할 수 있는 모든 2전공 트랙을 18·21학
   const partners=P.partners(2022,P.find("csee-4"),"standard");
   assert.equal(partners.length,50);
   for(const second of partners) for(const limit of [18,21]){
-    const r=T.recommend(doubleProfile(second.code),[],limit);
+    const entry={상담심리:"심리학개론",국제법:"Survey of American Law"}[second.group];
+    const r=T.recommend(doubleProfile(second.code,entry?[...basics,course(entry)]:basics),[],limit);
     const [a,b]=r.progress, context=second.code+" "+limit;
     assert.equal(r.load,limit,context);
     assert.equal(a.count+b.count,r.counts.major,context);
@@ -205,7 +208,7 @@ test("컴퓨터공학과 조합할 수 있는 모든 2전공 트랙을 18·21학
     if(second.major==="design" && !T.courses.some(c=>c.dept.startsWith("콘텐츠융합디자인"))){
       assert.equal(b.count,0,context);
       assert.match(b.notice,/개설 자료.*HISNet/,context);
-      if(second.group==="시각디자인") assert.match(b.notice,/시각디자인기초.*Typography Design1/,context);
+      if(second.group==="시각디자인") assert.match(b.notice,/시각디자인기초.*Typography Design ?1/,context);
     }else{
       assert(b.count>=1 && b.credits>0 && !b.notice,context);
       assert(r.items.some(i=>{const c=T.sections.get(i.id).course;
@@ -248,5 +251,90 @@ test("디자인 로드맵에 나온 GLS 과목은 담아 둔 경우에도 교양
     const added=r.items.map(i=>T.sections.get(i.id).course).filter(c=>c.dept==="GLS" && c.credits && !c.name.startsWith("공동체"));
     assert.equal(r.counts.general,1+added.length);
     assert(!picked(r).includes("컴퓨터그래픽 기초"));
+  }
+});
+
+const plan=(name,area)=>course(name,area,3,{term:13,status:"planned",grade:""});
+function withPlan(code,name,done=[]){
+  const t=P.find(code);
+  return T.recommend(profile({major:t.major,track:t.track,semesters:6,
+    targets:{degree:{mode:P.choices(2022,t)[0].mode,second:""}},
+    courses:[...done.map(n=>course(n,t.area)),plan(name,t.area)]}));
+}
+
+test("편람 선이수는 F·NP, 이번 계획, 이후 계획으로 대체하지 않으며 기존 분반을 지우지 않음",()=>{
+  const planned=plan("운영체제",cs);
+  for(const record of [course("C 프로그래밍","general",3,{grade:"F"}),course("C 프로그래밍","general",3,{grade:"NP"}),
+    plan("C 프로그래밍","general"),{...plan("C 프로그래밍","general"),term:15}]){
+    const r=T.recommend(profile({semesters:6,courses:[...majorBasics,record,planned]}));
+    assert(!picked(r).includes("운영체제"));
+    assert(r.checks.some(x=>x.name==="운영체제" && x.kind==="계획 보류" && x.reason.includes("C 프로그래밍")));
+  }
+  const item={id:"ECE30021-01"};
+  const fixed=T.recommend(profile({semesters:6,courses:majorBasics}),[item]);
+  assert(fixed.checks.some(x=>x.name==="운영체제" && x.kind==="기존 과목 유지"));
+  assert(!picked(fixed).includes("운영체제") && !T.clash(fixed.items,item));
+  assert(picked(T.recommend(profile({semesters:6,courses:majorBasics}))).includes("C 프로그래밍"));
+  for(const n of ["C Programming","C프로그래밍(전산전자)"]){
+    const r=withPlan("csee-4","운영체제",[n]);
+    assert.equal(r.reasons.get("ECE30021"),"나의 로드맵 계획");
+    assert(!picked(r).includes("C 프로그래밍"));
+  }
+});
+
+test("전자공학 실습은 논리설계와 회로이론을 이미 들었거나 같은 시간표에 담아야 함",()=>{
+  const lab=plan("기초회로 및 논리실습","csee:전자공학"), theory=plan("회로이론","csee:전자공학");
+  for(const plans of [[lab,theory],[theory,lab]]){
+    const r=T.recommend(doubleProfile("csee-1",[...basics,...plans]));
+    assert.match(r.reasons.get("ECE20065"),/회로이론 병수/);
+    assert(picked(r).includes("회로이론"));
+  }
+  const r=T.recommend(doubleProfile("csee-1",[...majorBasics,lab]));
+  assert(!picked(r).includes(lab.name));
+  assert(r.checks.some(x=>x.name===lab.name && x.reason.includes("같은 학기") && x.reason.includes(theory.name)));
+});
+
+test("두 번째 전공의 입문 교양을 전공으로 합산하거나 같은 학기에 후속 전공을 추천하지 않음",()=>{
+  for(const [second,entry] of [["law-1","Survey of American Law"],["welfare-6","심리학개론"]]){
+    const r=T.recommend(doubleProfile(second));
+    assert(picked(r).includes(entry),second);
+    assert.equal(r.progress[1].count,0);
+    assert(r.checks.some(x=>x.reason.includes(entry)));
+  }
+});
+
+test("경제학 필수 조건은 경제학입문과 경제수학 또는 Calculus 2 이수로 충족",()=>{
+  for(const done of [[],["경제학입문"],["경제수학"]]){
+    assert(!picked(withPlan("biz-5","미시경제학",done)).includes("미시경제학"));
+  }
+  for(const math of ["경제수학","Calculus II"]){
+    assert(picked(withPlan("biz-5","미시경제학",["경제학입문",math])).includes("미시경제학"));
+  }
+});
+
+test("AI융합·국제어문·공간환경·창의융합의 선수 조건과 커뮤니케이션 권장을 구별",()=>{
+  for(const [tag,name,prior] of [["ai-2","빅데이터 분석","빅데이터개론"],["intl-3","Syntactic Analysis of Modern English","언어학개론"],
+      ["space-1","건축설계3","건축설계2"],["convergence-3","교육심리","교육학개론"]]){
+    const r=withPlan(tag,name);
+    assert(!picked(r).includes(name) && r.checks.some(x=>x.name===name && x.reason.includes(prior)),tag);
+    assert(picked(withPlan(tag,name,[prior])).includes(name),tag);
+  }
+  const law=T.recommend(doubleProfile("law-3"));
+  assert(picked(law).includes("법학입문") && law.progress[1].count>0);
+  assert.match(withPlan("law-3","헌법").reasons.get("LAW20018"),/권장 선수 미이수.*법학입문/);
+  const comm=withPlan("comm-1","문화간 커뮤니케이션");
+  assert.match(comm.reasons.get("CCC30057"),/권장 선수 미이수.*대중문화론/);
+  assert.equal(withPlan("comm-1","문화간 커뮤니케이션",["대중문화론","인간커뮤니케이션"]).reasons.get("CCC30057"),"나의 로드맵 계획");
+});
+
+test("생명과학과 기계제어의 우선 과목, 분반이 없는 디자인 4개 트랙의 유형별 안내",()=>{
+  for(const [tag,id] of [["life-1","BFT20002"],["mech-1","HMM40002"]]){
+    const {major,track}=P.find(tag);
+    const r=T.recommend(profile({major,track,semesters:6,targets:{degree:{mode:"standard",second:""}}}));
+    assert.match(r.reasons.get(id),/편람 우선/);
+  }
+  if(!T.courses.some(c=>c.code.startsWith("IID"))) for(const n of [1,2,3,4]){
+    const r=T.recommend(doubleProfile("design-"+n));
+    assert.match(r.progress[1].notice,n<3?/유형 C.*IID20006/:/유형 D.*IID20061.*Design Thinking/);
   }
 });

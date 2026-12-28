@@ -1,6 +1,83 @@
 // 교양 과목명과 졸업심사 세부 영역. 졸업심사기준표(2026년 2월)와 GLS 교양 교육과정(2026-2학기)의
 // 130학점 체제 표에서 옮겼다. 과목은 data.js처럼 |로 구분하고, 표에 없는 과목은 추측해서 넣지 않는다.
 const CURRICULUM = {
+  // HISNet 교무팀 87265, 2026-2 수강편람. 시간표 전용이며 개설 여부·졸업 판정과 분리한다.
+  // before: 선이수, together: 기이수 또는 병수, prefer: 권장. |는 모두, /는 하나 이상.
+  handbook: {
+    term:"2026-2",
+    aliases:{
+      "C 프로그래밍":["C프로그래밍(전산전자)","C Programming","C-Programming (CSEE)"],
+      "데이타구조":["Data Structures","Data Structure"], "운영체제":["Operating Systems","Operating System"],
+      "자바프로그래밍언어":["Java Programming","Introduction to JAVA Programming"],
+      "이산수학":["Discrete Mathematics"], "논리설계":["Logic Design"],
+      "회로이론":["Circuit Theory"], "신호 및 시스템":["Signal and System","Signals and Systems"],
+      "컴퓨터구조":["Computer Architecture and Organization"], "공학설계입문":["Introduction to Engineering Design"],
+      "Calculus 2":["Calculus II"], "물리학 2":["Physics 2"],
+      "AI개론":["AI프로젝트입문"], "프로그래밍 I":["프로그래밍 1","Programming I"],
+      "프로그래밍 II":["프로그래밍 2","Programming II"],
+      "캡스톤디자인1":["캡스톤디자인 I","Capstone Design 1","공학프로젝트기획"],
+      "캡스톤디자인2":["캡스톤디자인 II","Capstone Design 2"],
+      "언어학개론":["Introduction to Linguistics","언어학개론(Introduction to Linguistics)"],
+      "영문법":["영문법(Studies in English Grammar)"],
+      "Understanding Literature: Reading, Reacting, Writing":["Understanding Literature: Reading, Reacting, Writing(UL)"],
+      "경영학입문":["Introduction to Management"], "경제학입문":["Introduction to Economics"],
+      "데이타베이스":["Database System","Database Systems"], "소프트웨어공학":["Software Engineering"],
+      "알고리듬분석":["Algorithms Analysis"], "프로그래밍언어론":["Programming Language Theory"],
+      "색채학 및 산업색채":["색채학 및 산업색채학"],
+      "법학입문":["법학입문(한국법 전공기초선수과목)"],"Survey of American Law":["Survey of American Law (UIL 전공기초선수과목)"],
+      "헌법":["헌법1"], "형법":["형법1"], "심리학개론":["Introduction to Psychology"],
+      "상담실습1":["상담실습1(LAB)"], "그래픽 디자인":["Graphic Design"], "디자인 프리젠테이션 1":["Design Presentation 1","Presentation Technique1"]
+    },
+    before:{
+      // AI컴퓨터전자공학부 3~6, 9쪽. 캡스톤 1은 전공·학번별로 처리한다.
+      ECE20010:"C 프로그래밍", ECE20016:"C 프로그래밍", ECE20025:"C 프로그래밍",
+      ECE20009:"자바프로그래밍언어", ECE20021:"논리설계", ECE20022:"데이타구조",
+      ECE20006:"Calculus 2", ECE20061:"Calculus 2", ECE20063:"논리설계", ECE20064:"Calculus 2",
+      ECE30002:"자바프로그래밍언어", ECE30011:"데이타구조", ECE30012:"자바프로그래밍언어",
+      ECE30018:"데이타구조", ECE30021:"C 프로그래밍", ECE30030:"이산수학",
+      ECE30051:"회로이론", ECE30052:"전자회로 1", ECE30054:"기초회로 및 논리실습",
+      ECE30063:"물리학 2/전자기학", ECE30070:"C 프로그래밍|논리설계",
+      ECE30083:"신호 및 시스템", ECE30086:"C 프로그래밍", ECE30087:"Calculus 2",
+      ECE40010:"자바프로그래밍언어", ECE40012:"프로그래밍언어론|데이타구조",
+      ECE40042:"데이타구조", ECE40079:"캡스톤디자인1", ECE40081:"통신이론", ECE40082:"신호 및 시스템",
+      // 국제어문학부 9쪽, 경영경제학부 2, 8~9쪽
+      ISE20039:"언어학개론", ISE30097:"언어학개론",
+      MEC20001:"경제학입문|경제수학/Calculus 2", MEC20002:"경제학입문",
+      MEC20057:"경영학입문", MEC20058:"회계원리", MEC20059:"경영학입문",
+      MEC30006:"경영경제통계/통계학", MEC30012:"미시경제학", MEC30016:"미시경제학", MEC30018:"미시경제학",
+      MEC30066:"회계원리", MEC30074:"경영학입문", MEC30075:"재무관리론|경영경제통계/통계학",
+      MEC30078:"경영학입문", MEC30079:"마케팅관리론", MEC30081:"회계원리",
+      MEC30083:"경영학입문|경영경제통계/통계학",
+      // 공간환경시스템공학부 4~5쪽, 창의융합교육원 9, 23~24쪽
+      CUE30007:"건축설계1", CUE40003:"건축설계2", CUE40009:"건축설계3|단지계획 및 설계",
+      CUE40064:"건축설계4", CUE30060:"지리정보시스템", CUE40006:"제도 및 CAD 실습",
+      CCE22001:"교육학개론", CCE22002:"교육학개론", CCE32002:"교육학개론", CCE32003:"교육학개론",
+      CCE40007:"한국어학개론|한국어문법교육론",
+      // 콘텐츠융합디자인학부 11~13쪽
+      IID20063:"Typography Design 1", IID20062:"제품디자인기초1", IID20066:"디자인 프리젠테이션 1",
+      IID30087:"Design Thinking", IID30082:"그래픽 디자인", IID30084:"Digital Motion Graphic Design 1",
+      IID30011:"Computer Graphic Design 1", IID30088:"Editorial Design", IID30076:"Editorial Design",
+      IID30024:"스마트 인터페이스 디자인", IID30071:"제품디자인기초2", IID30078:"Design Thinking",
+      IID30079:"디자인 리서치 & 기획1", IID30091:"Design Studio 1", IID50019:"Human Centered Design"
+    },
+    together:{ECE20065:"논리설계|회로이론", ECE30054:"전자회로 1", ECE40044:"컴퓨터네트워크"},
+    // 커뮤니케이션학부 3쪽 및 국제어문학부 9~10쪽의 권장 조건은 차단하지 않는다.
+    prefer:{
+      CCC30057:"대중문화론|인간커뮤니케이션", CCC40044:"커뮤니케이션 이론|Writing for Mass Media|저널리즘의 이해",
+      CCC40084:"커뮤니케이션 이론|대중문화론", CCC20079:"영상스토리텔링",
+      CCC30097:"영상스토리텔링|영상제작실습", CCC30076:"영상스토리텔링|영상제작실습",
+      CCC40075:"영상제작실습|다큐멘터리입문", CCC40073:"영상스토리텔링|영상제작실습",
+      ISE20042:"Understanding Literature: Reading, Reacting, Writing",
+      ISE30093:"Understanding Literature: Reading, Reacting, Writing|Culture and Literature in the Global Context",
+      ISE30095:"언어학개론|Understanding Literature: Reading, Reacting, Writing|Culture and Literature in the Global Context",
+      ISE30096:"Culture and Literature in the Global Context", GEK10082:"Calculus 2"
+    },
+    // 타 학부와 연계하는 유형 C·D의 2학년 필수. D 공통 선택은 별도 확인(디자인 7~8쪽).
+    designCore:{
+      시각디자인:{IID20006:"시각디자인기초",IID20013:"Typography Design 1",IID20063:"Editorial Design",IID20018:"Design Thinking"},
+      제품디자인:{IID20061:"제품디자인기초1",IID20065:"디자인 프리젠테이션 1",IID20062:"제품디자인기초2"}
+    }
+  },
   areas: {
     chapel: {name:"신앙1 · 채플", list:""}, // 번호로 판별한다.
     faith1: {name:"기독교 신앙의 기초1", list:"성경의 이해|성경과 삶|성경과 영적 성장|Christian Foundation 1|Bible and Life|Understanding the Bible"},

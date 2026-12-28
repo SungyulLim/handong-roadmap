@@ -98,6 +98,8 @@ const TimetableView = (() => {
         ${extra?"<p>채플·공동체리더십훈련과 기타 과목은 별도로 셉니다. 공동체리더십훈련은 목표 학점에서 제외합니다.</p>":""}
         ${added.length?`<details><summary>추천 이유 보기</summary><ul>${added.map(s=>`<li><strong>${esc(s.course.name)}</strong><span>${s.course.credits}학점${ratingOf(s.id)?" · ★ "+ratingOf(s.id):""}</span><small>${esc(data.reasons.get(s.course.code)||"")}</small></li>`).join("")}</ul></details>`
           :"<p>이미 목표 학점을 채웠거나, 빈 시간에 넣을 수 있는 과목이 없습니다. 목표 학점을 늘리거나 과목을 빼고 다시 눌러 보세요.</p>"}
+        <p>${esc(termName(CURRICULUM.handbook.term))} 수강편람과 이수 기록을 대조했습니다. 시험 면제, 개별 승인과 분반별 제한은 HISNet에서 확인하세요.</p>
+        ${data.checks.length?`<details><summary>수강 조건 확인 · ${data.checks.length}과목</summary><ul>${data.checks.map(x=>`<li><strong>${esc(x.name)}</strong><span>${esc(x.kind)}</span><small>${esc(x.reason)}</small></li>`).join("")}</ul></details>`:""}
         ${data.askEnglish?"<p>영어1은 배치고사 결과에 따라 달라 추천에서 뺐습니다. 해당하는 과목을 직접 추가하세요.</p>":""}
         ${data.absent.length?`<p>로드맵 과목 중 ${esc(data.absent.join(", "))}은(는) 이번 개설시간표에서 같은 이름을 찾지 못했습니다. 영어 과목명이나 HISNet을 확인하세요.</p>`:""}
         ${setup}</section>`;
@@ -111,7 +113,7 @@ const TimetableView = (() => {
       $("tt-tables").innerHTML=v.tables.map((t,i)=>`<li><button type="button" data-table="${i}"${i===v.active?' aria-current="true"':""}>
         <strong>${esc(t.name)}</strong><span>${T.credits(t.items)}학점</span></button></li>`).join("");
       $("tt-new").hidden=v.tables.length>=T.MAX_TABLES;
-      $("tt-note").textContent=termName(T.term)+" 개설시간표(확정 전 자료) 기준입니다. 분반과 시간은 바뀔 수 있으니 수강신청 전에 HISNet에서 확인하세요. 추천은 선수과목과 분반별 수강 제한을 모두 확인하지 못합니다."
+      $("tt-note").textContent=termName(T.term)+" 개설시간표(확정 전 자료) 기준입니다. 분반과 시간은 바뀔 수 있으니 수강신청 전에 HISNet에서 확인하세요. 추천에는 "+termName(CURRICULUM.handbook.term)+" 전공 수강편람에서 확인한 선수·병수 조건과 권장 순서를 반영합니다."
         +(table.items.flatMap(i=>T.resolve(i).blocks).some(b=>b.day==="토")?" 토요일 교시는 평일 시각으로 표시합니다.":"");
       grid(table.items);
       resultPanel();
